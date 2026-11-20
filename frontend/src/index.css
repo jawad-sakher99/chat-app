@@ -769,3 +769,12 @@ a.chat-row.active {
 .danger-btn:disabled {
   opacity: 0.6;
 }
+
+/* Shown while the WebSocket is reconnecting */
+.connection-banner {
+  margin: 0;
+  padding: 8px 16px;
+  background: #f7b500;
+  color: #111b21;
+  font-size: 0.85rem;
+}

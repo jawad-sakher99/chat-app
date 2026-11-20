@@ -1,6 +1,7 @@
 import { Link, NavLink } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { chatAvatarUser, chatTitle, useChats } from '../chats'
+import { useRealtime } from '../realtime'
 import { listTime } from '../time'
 import Avatar, { displayName } from './Avatar'
 import ThemeToggle from './ThemeToggle'
@@ -9,6 +10,7 @@ import ThemeToggle from './ThemeToggle'
 export default function ChatList() {
   const { user, logout } = useAuth()
   const { chats, error } = useChats()
+  const { status } = useRealtime()
 
   return (
     <div className="side-screen">
@@ -28,6 +30,11 @@ export default function ChatList() {
         </div>
       </header>
 
+      {status === 'offline' && (
+        <p className="connection-banner" role="status">
+          Connecting… new messages will appear when you're back online.
+        </p>
+      )}
       {error && <p className="auth-error list-error">{error}</p>}
       {chats === null && !error && <p className="search-hint">Loading chats…</p>}
       {chats?.length === 0 && (

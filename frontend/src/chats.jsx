@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { api } from './api'
 import { displayName } from './components/Avatar'
+import { useRealtimeEvents } from './realtime'
 
 const ChatsContext = createContext(null)
 
@@ -30,11 +31,31 @@ export function ChatsProvider({ children }) {
     }
   }, [])
 
-  // Until real-time arrives (feature 6), pick up new messages when the tab regains focus.
+  const chatsRef = useRef(chats)
   useEffect(() => {
-    window.addEventListener('focus', reload)
-    return () => window.removeEventListener('focus', reload)
-  }, [reload])
+    chatsRef.current = chats
+  })
+
+  // Live updates from the server.
+  useRealtimeEvents((event) => {
+    if (event.type === 'message.new') {
+      const msg = event.message
+      const known = chatsRef.current?.some((c) => c.id === msg.chat_id)
+      if (!known || msg.kind === 'system') {
+        reload() // new chat, or members/name changed: fetch the fresh list
+        return
+      }
+      // Move the chat to the top with the new preview.
+      setChats((prev) => {
+        const chat = prev.find((c) => c.id === msg.chat_id)
+        return [{ ...chat, last_message: msg }, ...prev.filter((c) => c.id !== msg.chat_id)]
+      })
+    } else if (event.type === 'chat.removed') {
+      setChats((prev) => prev?.filter((c) => c.id !== event.chat_id) ?? prev)
+    } else if (event.type === 'resync') {
+      reload() // we were offline: catch up
+    }
+  })
 
   return (
     <ChatsContext.Provider value={{ chats, error, reload }}>{children}</ChatsContext.Provider>

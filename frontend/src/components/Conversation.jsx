@@ -1,8 +1,9 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { chatAvatarUser, chatTitle, useChats } from '../chats'
+import { useRealtimeEvents } from '../realtime'
 import { dayKey, dayLabel, timeOf } from '../time'
 import Avatar, { colorFor, displayName } from './Avatar'
 
@@ -17,6 +18,7 @@ function mergeById(a, b) {
 export default function Conversation({ chatId }) {
   const { user } = useAuth()
   const { reload: reloadChats } = useChats()
+  const navigate = useNavigate()
 
   const [chat, setChat] = useState(null)
   const [messages, setMessages] = useState([])
@@ -47,20 +49,32 @@ export default function Conversation({ chatId }) {
     }
   }, [chatId])
 
-  // Until real-time (feature 6): fetch new messages when the tab regains focus.
-  const refreshLatest = useCallback(async () => {
+  // Re-fetch the chat header (name, members) and the newest messages.
+  const refreshChat = useCallback(async () => {
     try {
-      const latest = await api(`/chats/${chatId}/messages`)
+      const [c, latest] = await Promise.all([
+        api(`/chats/${chatId}`),
+        api(`/chats/${chatId}/messages`),
+      ])
+      setChat(c)
       setMessages((prev) => mergeById(prev, latest))
     } catch {
-      /* ignore; next focus retries */
+      /* ignore; the next event or reconnect retries */
     }
   }, [chatId])
 
-  useEffect(() => {
-    window.addEventListener('focus', refreshLatest)
-    return () => window.removeEventListener('focus', refreshLatest)
-  }, [refreshLatest])
+  // Live updates for this chat.
+  useRealtimeEvents((event) => {
+    if (event.type === 'message.new' && event.message.chat_id === chatId) {
+      // Duplicates are dropped by id (my own sends arrive both as the HTTP reply and here).
+      setMessages((prev) => mergeById(prev, [event.message]))
+      if (event.message.kind === 'system') refreshChat() // members or name changed
+    } else if (event.type === 'chat.removed' && event.chat_id === chatId) {
+      navigate('/', { replace: true })
+    } else if (event.type === 'resync') {
+      refreshChat()
+    }
+  })
 
   // After messages change: keep the scroll position sensible.
   useLayoutEffect(() => {
