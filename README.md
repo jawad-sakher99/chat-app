@@ -8,7 +8,7 @@ unread badges · reply and forward · edit (15 min) and delete for everyone · e
 photo messages · voice notes · push notifications when the app is closed · dark/light theme.
 
 **Stack:** React + Vite + vite-plugin-pwa (frontend) · FastAPI + WebSockets (backend) ·
-PostgreSQL + SQLAlchemy + Alembic · S3-compatible object storage (Garage locally, Cloudflare R2 in
+PostgreSQL + SQLAlchemy + Alembic · S3-compatible object storage (Garage locally, Backblaze B2 in
 production) · Web Push (VAPID).
 
 ```
@@ -44,7 +44,7 @@ npm run dev                                # http://localhost:5173
 
 - **Backend:** Render (`render.yaml` blueprint; runs `alembic upgrade head` on each deploy)
 - **Database:** Neon (paste its connection string as `DATABASE_URL`)
-- **Storage:** Cloudflare R2 (`S3_*` variables)
+- **Storage:** Backblaze B2, private bucket (`S3_*` variables; endpoint `https://s3.<region>.backblazeb2.com`)
 - **Frontend:** Vercel (root directory `frontend`, env `VITE_API_URL`)
 
 Secrets live only in `.env` files (git-ignored) and in the hosts' dashboards.
