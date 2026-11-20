@@ -31,7 +31,8 @@ function errorMessage(body, status) {
 
 // `body` can be a plain object (sent as JSON) or FormData (file uploads; the browser
 // sets the multipart Content-Type itself).
-export async function api(path, { method = 'GET', body } = {}) {
+// `signal` (from an AbortController) lets callers cancel requests they no longer need.
+export async function api(path, { method = 'GET', body, signal } = {}) {
   const headers = {}
   const isForm = body instanceof FormData
   if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
@@ -44,8 +45,10 @@ export async function api(path, { method = 'GET', body } = {}) {
       method,
       headers,
       body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
+      signal,
     })
-  } catch {
+  } catch (err) {
+    if (err.name === 'AbortError') throw err
     throw new ApiError('Cannot reach the server. Is the backend running?', 0)
   }
 
