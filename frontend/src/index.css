@@ -1,0 +1,206 @@
+/* Theme tokens (WhatsApp-like palette). Theme set via <html data-theme="..."> */
+:root,
+:root[data-theme='light'] {
+  --bg: #f0f2f5;
+  --panel: #ffffff;
+  --header: #f0f2f5;
+  --text: #111b21;
+  --text-muted: #667781;
+  --border: #d1d7db;
+  --input-bg: #ffffff;
+  --accent: #00a884;
+  --accent-hover: #008f6f;
+  --accent-text: #ffffff;
+  --danger: #d32f2f;
+  --danger-bg: #fdecea;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --bg: #0b141a;
+  --panel: #111b21;
+  --header: #202c33;
+  --text: #e9edef;
+  --text-muted: #8696a0;
+  --border: #2a3942;
+  --input-bg: #2a3942;
+  --accent: #00a884;
+  --accent-hover: #06cf9c;
+  --accent-text: #111b21;
+  --danger: #f15c6d;
+  --danger-bg: #3a1f24;
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--accent);
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.splash {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--text-muted);
+}
+
+/* Buttons */
+.primary-btn {
+  border: 0;
+  border-radius: 24px;
+  padding: 12px 16px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.primary-btn:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+.primary-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.icon-btn {
+  border: 0;
+  background: transparent;
+  font-size: 1.25rem;
+  line-height: 1;
+  padding: 8px;
+  border-radius: 50%;
+}
+.icon-btn:hover {
+  background: var(--border);
+}
+.text-btn {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 600;
+  padding: 8px;
+}
+
+/* Auth screens */
+.auth-screen {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 16px;
+}
+.auth-topbar {
+  align-self: stretch;
+  display: flex;
+  justify-content: flex-end;
+}
+.auth-card {
+  width: 100%;
+  max-width: 380px;
+  margin: auto 0;
+  background: var(--panel);
+  border-radius: 12px;
+  padding: 32px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+}
+.auth-logo {
+  align-self: center;
+  border-radius: 14px;
+}
+.auth-card h1 {
+  margin: 0;
+  text-align: center;
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+.auth-card label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+.auth-card input {
+  font: inherit;
+  font-size: 1rem;
+  color: var(--text);
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  outline: none;
+}
+.auth-card input:focus {
+  border-color: var(--accent);
+}
+.auth-card small {
+  font-size: 0.75rem;
+}
+.auth-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: 0.875rem;
+  white-space: pre-line;
+}
+.auth-switch {
+  margin: 0;
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+/* Home (placeholder) */
+.home {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px;
+  background: var(--header);
+  border-bottom: 1px solid var(--border);
+}
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.home-body {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  text-align: center;
+  color: var(--text-muted);
+}
