@@ -1,0 +1,38 @@
+# Render Blueprint: the FastAPI backend (REST + WebSockets).
+# Secrets are marked `sync: false` = you type them in the Render dashboard; never commit them.
+services:
+  - type: web
+    name: friends-chat-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    # Migrations run on every deploy, before the server starts.
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips "*"
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: DATABASE_URL # Neon connection string
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: CORS_ORIGINS # e.g. ["https://friends-chat.vercel.app"]
+        sync: false
+      - key: S3_ENDPOINT_URL # https://<account id>.r2.cloudflarestorage.com
+        sync: false
+      - key: S3_REGION
+        value: auto
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT # mailto:you@example.com
+        sync: false
