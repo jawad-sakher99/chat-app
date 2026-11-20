@@ -31,26 +31,28 @@ class LoginRequest(BaseModel):
         return v.strip().lower() if isinstance(v, str) else v
 
 
-class UserOut(BaseModel):
+class PublicUserOut(BaseModel):
+    """What other users may see about someone (no email)."""
+
     id: int
-    email: str
     username: str
     display_name: str | None
     bio: str | None
     avatar_url: str | None  # short-lived presigned link, None if no avatar
 
     @classmethod
-    def from_user(cls, user) -> "UserOut":
+    def from_user(cls, user):
         from app.storage import presigned_url
 
-        return cls(
-            id=user.id,
-            email=user.email,
-            username=user.username,
-            display_name=user.display_name,
-            bio=user.bio,
-            avatar_url=presigned_url(user.avatar_key) if user.avatar_key else None,
-        )
+        fields = {name: getattr(user, name) for name in cls.model_fields if hasattr(user, name)}
+        fields["avatar_url"] = presigned_url(user.avatar_key) if user.avatar_key else None
+        return cls(**fields)
+
+
+class UserOut(PublicUserOut):
+    """The logged-in user's own profile: public fields plus email."""
+
+    email: str
 
 
 class ProfileUpdate(BaseModel):

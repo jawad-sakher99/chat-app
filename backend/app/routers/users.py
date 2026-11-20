@@ -1,7 +1,8 @@
 import logging
 import uuid
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from sqlalchemy import case, select
 from sqlalchemy.orm import Session
 
 from app import storage
@@ -9,7 +10,7 @@ from app.database import get_db
 from app.deps import get_current_user
 from app.images import InvalidImage, make_avatar
 from app.models import User
-from app.schemas import ProfileUpdate, UserOut
+from app.schemas import ProfileUpdate, PublicUserOut, UserOut
 
 router = APIRouter(prefix="/users", tags=["users"])
 log = logging.getLogger(__name__)
@@ -20,6 +21,36 @@ MAX_AVATAR_BYTES = 5 * 1024 * 1024  # 5 MB upload limit
 @router.get("/me", response_model=UserOut)
 def get_my_profile(user: User = Depends(get_current_user)):
     return UserOut.from_user(user)
+
+
+def _escape_like(text: str) -> str:
+    # "_" and "%" are wildcards in LIKE, and "_" is allowed in usernames.
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+@router.get("/search", response_model=list[PublicUserOut])
+def search_users(
+    q: str = Query(min_length=1, max_length=30),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Find other users whose username contains `q`. Exact and prefix matches come first."""
+    term = q.strip().lstrip("@").lower()
+    if not term:
+        return []
+    pattern = f"%{_escape_like(term)}%"
+    rank = case(
+        (User.username == term, 0),
+        (User.username.startswith(term, autoescape=True), 1),
+        else_=2,
+    )
+    results = db.scalars(
+        select(User)
+        .where(User.username.like(pattern, escape="\\"), User.id != user.id)
+        .order_by(rank, User.username)
+        .limit(20)
+    )
+    return [PublicUserOut.from_user(u) for u in results]
 
 
 @router.patch("/me", response_model=UserOut)
