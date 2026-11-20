@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -16,6 +18,7 @@ from app.schemas import (
     MarkRead,
     MembersAdd,
     MessageCreate,
+    MessageEdit,
     MessageOut,
     PublicUserOut,
     ReadState,
@@ -53,6 +56,7 @@ def member_ids(db: Session, chat_id: int) -> list[int]:
 
 
 QUOTE_LENGTH = 200
+EDIT_WINDOW = timedelta(minutes=15)
 
 
 def messages_out(db: Session, messages: list[Message]) -> list[MessageOut]:
@@ -72,19 +76,31 @@ def messages_out(db: Session, messages: list[Message]) -> list[MessageOut]:
                 id=original.id,
                 sender_id=original.sender_id,
                 kind=original.kind,
-                text=original.text[:QUOTE_LENGTH],
+                text="" if original.deleted_at else original.text[:QUOTE_LENGTH],
+                deleted=original.deleted_at is not None,
             )
         outs.append(out)
     return outs
 
 
-def broadcast_message(db: Session, message: Message) -> MessageOut:
+def broadcast_message(db: Session, message: Message, event: str = "message.new") -> MessageOut:
     """After commit: push the saved message to every member's open sockets."""
     db.refresh(message)  # make sure id / created_at from the database are loaded
     out = messages_out(db, [message])[0]
     payload = out.model_dump(mode="json")
-    publish(member_ids(db, message.chat_id), {"type": "message.new", "message": payload})
+    publish(member_ids(db, message.chat_id), {"type": event, "message": payload})
     return out
+
+
+def get_own_message(db: Session, chat_id: int, message_id: int, me: User) -> Message:
+    """A message in this chat that I sent and that isn't deleted (404 / 403 otherwise)."""
+    get_member_chat(db, chat_id, me)
+    message = db.get(Message, message_id)
+    if message is None or message.chat_id != chat_id or message.deleted_at is not None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Message not found")
+    if message.sender_id != me.id or message.kind == "system":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You can only change your own messages")
+    return message
 
 
 def last_message_of(db: Session, chat_id: int) -> Message | None:
@@ -369,7 +385,12 @@ def send_message(
     get_member_chat(db, chat_id, me)
     if body.reply_to_id is not None:
         original = db.get(Message, body.reply_to_id)
-        if original is None or original.chat_id != chat_id or original.kind == "system":
+        if (
+            original is None
+            or original.chat_id != chat_id
+            or original.kind == "system"
+            or original.deleted_at is not None
+        ):
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Can't reply to that message")
     message = Message(
         chat_id=chat_id, sender_id=me.id, text=body.text, reply_to_id=body.reply_to_id
@@ -377,6 +398,46 @@ def send_message(
     db.add(message)
     db.commit()
     return broadcast_message(db, message)  # also reaches my other devices
+
+
+@router.patch("/{chat_id}/messages/{message_id}", response_model=MessageOut)
+def edit_message(
+    chat_id: int,
+    message_id: int,
+    body: MessageEdit,
+    me: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Change the text of my own message, within 15 minutes of sending it."""
+    message = get_own_message(db, chat_id, message_id, me)
+    if message.kind != "text":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Only text messages can be edited")
+    if datetime.now(timezone.utc) - message.created_at > EDIT_WINDOW:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "Messages can only be edited within 15 minutes"
+        )
+    if body.text != message.text:
+        message.text = body.text
+        message.edited_at = datetime.now(timezone.utc)
+        db.commit()
+        return broadcast_message(db, message, "message.updated")
+    return messages_out(db, [message])[0]
+
+
+@router.delete("/{chat_id}/messages/{message_id}", response_model=MessageOut)
+def delete_message(
+    chat_id: int,
+    message_id: int,
+    me: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Delete my message for everyone (soft delete: content wiped, row kept)."""
+    message = get_own_message(db, chat_id, message_id, me)
+    message.text = ""
+    message.reply_to_id = None
+    message.deleted_at = datetime.now(timezone.utc)
+    db.commit()
+    return broadcast_message(db, message, "message.updated")
 
 
 @router.post(
@@ -394,7 +455,12 @@ def forward_message(
     """Copy a message into other chats I'm in, marked as forwarded."""
     get_member_chat(db, chat_id, me)
     original = db.get(Message, message_id)
-    if original is None or original.chat_id != chat_id or original.kind == "system":
+    if (
+        original is None
+        or original.chat_id != chat_id
+        or original.kind == "system"
+        or original.deleted_at is not None
+    ):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Message not found")
     targets = [get_member_chat(db, target_id, me) for target_id in dict.fromkeys(body.chat_ids)]
     copies = [

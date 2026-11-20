@@ -86,7 +86,8 @@ class ReplyPreview(BaseModel):
     id: int
     sender_id: int
     kind: str
-    text: str  # shortened
+    text: str  # shortened ("" if deleted)
+    deleted: bool = False
 
 
 class MessageOut(BaseModel):
@@ -99,6 +100,8 @@ class MessageOut(BaseModel):
     text: str
     created_at: datetime
     forwarded: bool = False
+    edited_at: datetime | None = None
+    deleted_at: datetime | None = None  # set = "This message was deleted"
     reply_to: ReplyPreview | None = None  # filled in by messages_out()
 
 
@@ -110,6 +113,18 @@ class MessageCreate(BaseModel):
     @classmethod
     def not_blank(cls, v: str) -> str:
         v = v.strip()  # keep inner newlines, drop leading/trailing whitespace
+        if not v:
+            raise ValueError("Message can't be empty")
+        return v
+
+
+class MessageEdit(BaseModel):
+    text: str = Field(max_length=4000)
+
+    @field_validator("text")
+    @classmethod
+    def not_blank(cls, v: str) -> str:
+        v = v.strip()
         if not v:
             raise ValueError("Message can't be empty")
         return v
