@@ -28,7 +28,8 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 60 * 24 * 7  # 7 days
     cors_origins: list[str] = ["http://localhost:5173"]
 
-    # S3-compatible object storage (local Garage, Cloudflare R2, AWS S3, ...)
+    # S3-compatible object storage (local Garage, Backblaze B2 in production, AWS S3, ...)
+    # The region must match the provider's (B2: the part of the endpoint like "us-east-005").
     s3_endpoint_url: str
     s3_region: str = "auto"
     s3_bucket: str
