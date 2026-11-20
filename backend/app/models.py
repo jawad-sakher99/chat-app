@@ -72,6 +72,10 @@ class Message(Base):
     # Reply: the message being quoted (same chat). SET NULL keeps the reply if it's removed.
     reply_to_id: Mapped[int | None] = mapped_column(ForeignKey("messages.id", ondelete="SET NULL"))
     forwarded: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # Media (feature 12+): object storage key and image size, so the UI can reserve space.
+    media_key: Mapped[str | None] = mapped_column(String(255))
+    media_width: Mapped[int | None] = mapped_column(Integer)
+    media_height: Mapped[int | None] = mapped_column(Integer)
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Soft delete: the row stays (ids, order, replies keep working) but the content is wiped.
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
