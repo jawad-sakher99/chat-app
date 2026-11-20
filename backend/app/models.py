@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, String, Text, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -53,6 +53,9 @@ class ChatMember(Base):
     joined_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # Read receipts: "I've read everything up to this message id" (a high-water mark,
+    # one number per member instead of one row per message). None = nothing read yet.
+    last_read_message_id: Mapped[int | None] = mapped_column(Integer)
 
 
 class Message(Base):
