@@ -13,7 +13,8 @@ from app.audio import MAX_VOICE_BYTES, MAX_VOICE_MS, InvalidAudio, detect_audio
 from app.deps import get_current_user
 from app.images import InvalidImage, make_chat_image
 from app.models import Chat, ChatMember, Message, Reaction, User
-from app.realtime import publish
+from app.push import send_push
+from app.realtime import manager, publish
 from app.schemas import (
     ChatOut,
     DirectChatCreate,
@@ -113,12 +114,40 @@ def messages_out(db: Session, messages: list[Message]) -> list[MessageOut]:
     return outs
 
 
+def notification_for(db: Session, message: Message) -> dict:
+    """Title/body for a push notification (what the lock screen shows)."""
+    chat = db.get(Chat, message.chat_id)
+    sender = db.get(User, message.sender_id)
+    sender_name = name_of(sender) if sender else "Someone"
+    if message.kind == "image":
+        body = f"📷 {message.text}" if message.text else "📷 Photo"
+    elif message.kind == "voice":
+        body = "🎤 Voice message"
+    else:
+        body = message.text[:200]
+    return {
+        "title": f"{sender_name} @ {chat.name}" if chat.is_group else sender_name,
+        "body": body,
+        "chat_id": message.chat_id,
+        "url": f"/chats/{message.chat_id}",
+        "tag": f"chat-{message.chat_id}",  # one notification per chat, updated in place
+    }
+
+
 def broadcast_message(db: Session, message: Message, event: str = "message.new") -> MessageOut:
-    """After commit: push the saved message to every member's open sockets."""
+    """After commit: deliver the saved message.
+
+    - Open apps get it instantly over their WebSocket.
+    - Members with the app closed (no open socket) get a push notification.
+    """
     db.refresh(message)  # make sure id / created_at from the database are loaded
     out = messages_out(db, [message])[0]
-    payload = out.model_dump(mode="json")
-    publish(member_ids(db, message.chat_id), {"type": event, "message": payload})
+    members = member_ids(db, message.chat_id)
+    publish(members, {"type": event, "message": out.model_dump(mode="json")})
+    if event == "message.new" and message.kind != "system":
+        offline = [u for u in members if u != message.sender_id and not manager.is_online(u)]
+        if offline:
+            send_push(offline, notification_for(db, message))
     return out
 
 
