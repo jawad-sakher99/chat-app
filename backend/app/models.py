@@ -69,6 +69,9 @@ class Message(Base):
     # "text" = normal message; "system" = event like "Alice added Bob" (sender = who did it).
     kind: Mapped[str] = mapped_column(String(10), default="text", server_default="text")
     text: Mapped[str] = mapped_column(Text)
+    # Reply: the message being quoted (same chat). SET NULL keeps the reply if it's removed.
+    reply_to_id: Mapped[int | None] = mapped_column(ForeignKey("messages.id", ondelete="SET NULL"))
+    forwarded: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
