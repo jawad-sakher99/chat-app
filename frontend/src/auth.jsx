@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { api, clearToken, getToken, setToken } from './api'
 
 const AuthContext = createContext(null)
@@ -31,10 +31,12 @@ export function AuthProvider({ children }) {
       await api('/auth/signup', { method: 'POST', body: { email, username, password } }),
     )
 
-  const logout = () => {
+  // Stable identity (useCallback): the WebSocket effect depends on it and must not
+  // reconnect every time the user object changes.
+  const logout = useCallback(() => {
     clearToken()
     setUser(null)
-  }
+  }, [])
 
   return (
     // setUser is exposed so the profile page can update the user after edits.

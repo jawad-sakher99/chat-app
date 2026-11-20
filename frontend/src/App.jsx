@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth'
 import { ChatsProvider } from './chats'
+import { RealtimeProvider } from './realtime'
 import AuthPage from './pages/AuthPage'
 import ChatLayout from './pages/ChatLayout'
 
@@ -28,10 +29,12 @@ export default function App() {
           <Route
             element={
               <RequireAuth>
-                <ChatsProvider>
-                  <ChatLayout />
-                  <Outlet />
-                </ChatsProvider>
+                <RealtimeProvider>
+                  <ChatsProvider>
+                    <ChatLayout />
+                    <Outlet />
+                  </ChatsProvider>
+                </RealtimeProvider>
               </RequireAuth>
             }
           >
