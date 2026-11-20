@@ -86,6 +86,7 @@ class MessageOut(BaseModel):
     id: int
     chat_id: int
     sender_id: int
+    kind: str  # "text" | "system"
     text: str
     created_at: datetime
 
@@ -106,9 +107,34 @@ class DirectChatCreate(BaseModel):
     user_id: int
 
 
+def _clean_name(v: str) -> str:
+    v = " ".join(v.split())
+    if not v:
+        raise ValueError("Name can't be empty")
+    return v
+
+
+class GroupCreate(BaseModel):
+    name: str = Field(max_length=50)
+    member_ids: list[int] = Field(min_length=1, max_length=50)  # people to add besides me
+
+    _name = field_validator("name")(_clean_name)
+
+
+class GroupRename(BaseModel):
+    name: str = Field(max_length=50)
+
+    _name = field_validator("name")(_clean_name)
+
+
+class MembersAdd(BaseModel):
+    user_ids: list[int] = Field(min_length=1, max_length=50)
+
+
 class ChatOut(BaseModel):
     id: int
     is_group: bool
-    name: str | None
+    name: str | None  # groups only
     other_user: PublicUserOut | None  # 1-to-1 chats: the person you're talking to
+    members: list[PublicUserOut]  # everyone in the chat, including me
     last_message: MessageOut | None

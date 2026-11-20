@@ -6,7 +6,16 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.deps import get_current_user
 from app.models import Chat, ChatMember, Message, User
-from app.schemas import ChatOut, DirectChatCreate, MessageCreate, MessageOut, PublicUserOut
+from app.schemas import (
+    ChatOut,
+    DirectChatCreate,
+    GroupCreate,
+    GroupRename,
+    MembersAdd,
+    MessageCreate,
+    MessageOut,
+    PublicUserOut,
+)
 
 router = APIRouter(prefix="/chats", tags=["chats"])
 
@@ -23,34 +32,77 @@ def get_member_chat(db: Session, chat_id: int, user: User) -> Chat:
     return chat
 
 
+def name_of(user: User) -> str:
+    return user.display_name or user.username
+
+
+def add_system_message(db: Session, chat_id: int, actor: User, text: str) -> Message:
+    """Record a group event ("Alice added Bob") in the chat history."""
+    message = Message(chat_id=chat_id, sender_id=actor.id, kind="system", text=text)
+    db.add(message)
+    return message
+
+
+def last_message_of(db: Session, chat_id: int) -> Message | None:
+    return db.scalar(
+        select(Message).where(Message.chat_id == chat_id).order_by(Message.id.desc()).limit(1)
+    )
+
+
 def build_chat_outs(
     db: Session, chats: list[Chat], me: User, last_messages: dict[int, Message]
 ) -> list[ChatOut]:
-    """Attach 'the other person' to each 1-to-1 chat with a single query."""
+    """Attach the members of every chat with a single query (no query per chat)."""
     chat_ids = [c.id for c in chats]
-    others: dict[int, User] = {}
+    members: dict[int, list[User]] = {cid: [] for cid in chat_ids}
     if chat_ids:
         rows = db.execute(
             select(ChatMember.chat_id, User)
             .join(User, User.id == ChatMember.user_id)
-            .where(ChatMember.chat_id.in_(chat_ids), ChatMember.user_id != me.id)
+            .where(ChatMember.chat_id.in_(chat_ids))
+            .order_by(ChatMember.joined_at, User.id)
         )
-        others = {chat_id: user for chat_id, user in rows}
+        for chat_id, user in rows:
+            members[chat_id].append(user)
 
-    return [
-        ChatOut(
-            id=c.id,
-            is_group=c.is_group,
-            name=c.name,
-            other_user=PublicUserOut.from_user(others[c.id])
-            if not c.is_group and c.id in others
-            else None,
-            last_message=MessageOut.model_validate(last_messages[c.id])
-            if c.id in last_messages
-            else None,
+    outs = []
+    for c in chats:
+        member_outs = [PublicUserOut.from_user(u) for u in members[c.id]]
+        other = next((m for m in member_outs if m.id != me.id), None)
+        last = last_messages.get(c.id)
+        outs.append(
+            ChatOut(
+                id=c.id,
+                is_group=c.is_group,
+                name=c.name,
+                other_user=None if c.is_group else other,
+                members=member_outs,
+                last_message=MessageOut.model_validate(last) if last else None,
+            )
         )
-        for c in chats
-    ]
+    return outs
+
+
+def chat_out(db: Session, chat: Chat, me: User) -> ChatOut:
+    last = last_message_of(db, chat.id)
+    return build_chat_outs(db, [chat], me, {chat.id: last} if last else {})[0]
+
+
+def get_member_group(db: Session, chat_id: int, user: User) -> Chat:
+    chat = get_member_chat(db, chat_id, user)
+    if not chat.is_group:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "This is not a group chat")
+    return chat
+
+
+def load_users(db: Session, ids: list[int]) -> list[User]:
+    """Users for the given ids (in that order); 404 if any id doesn't exist."""
+    unique_ids = list(dict.fromkeys(ids))
+    users = {u.id: u for u in db.scalars(select(User).where(User.id.in_(unique_ids)))}
+    missing = [i for i in unique_ids if i not in users]
+    if missing:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"User not found: {missing[0]}")
+    return [users[i] for i in unique_ids]
 
 
 @router.post("/direct", response_model=ChatOut)
@@ -82,10 +134,78 @@ def open_direct_chat(
             db.rollback()
             chat = db.scalar(select(Chat).where(Chat.direct_key == key))
 
-    last = db.scalar(
-        select(Message).where(Message.chat_id == chat.id).order_by(Message.id.desc()).limit(1)
+    return chat_out(db, chat, me)
+
+
+@router.post("/group", response_model=ChatOut, status_code=status.HTTP_201_CREATED)
+def create_group(
+    body: GroupCreate,
+    me: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    others = [u for u in load_users(db, body.member_ids) if u.id != me.id]
+    if not others:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Add at least one other person")
+    chat = Chat(is_group=True, name=body.name)
+    db.add(chat)
+    db.flush()
+    db.add_all([ChatMember(chat_id=chat.id, user_id=u.id) for u in [me, *others]])
+    # A first (system) message makes the group show up in everyone's chat list right away.
+    add_system_message(db, chat.id, me, f"{name_of(me)} created the group “{body.name}”")
+    db.commit()
+    return chat_out(db, chat, me)
+
+
+@router.patch("/{chat_id}", response_model=ChatOut)
+def rename_group(
+    chat_id: int,
+    body: GroupRename,
+    me: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    chat = get_member_group(db, chat_id, me)
+    if body.name != chat.name:
+        chat.name = body.name
+        add_system_message(db, chat.id, me, f"{name_of(me)} renamed the group to “{body.name}”")
+        db.commit()
+    return chat_out(db, chat, me)
+
+
+@router.post("/{chat_id}/members", response_model=ChatOut)
+def add_members(
+    chat_id: int,
+    body: MembersAdd,
+    me: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Any member can add people (simple rules for a small friends group)."""
+    chat = get_member_group(db, chat_id, me)
+    current = set(db.scalars(select(ChatMember.user_id).where(ChatMember.chat_id == chat.id)))
+    new = [u for u in load_users(db, body.user_ids) if u.id not in current]
+    if new:
+        db.add_all([ChatMember(chat_id=chat.id, user_id=u.id) for u in new])
+        names = ", ".join(name_of(u) for u in new)
+        add_system_message(db, chat.id, me, f"{name_of(me)} added {names}")
+        db.commit()
+    return chat_out(db, chat, me)
+
+
+@router.delete("/{chat_id}/members/me", status_code=status.HTTP_204_NO_CONTENT)
+def leave_group(chat_id: int, me: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    chat = get_member_group(db, chat_id, me)
+    db.execute(
+        ChatMember.__table__.delete().where(
+            ChatMember.chat_id == chat.id, ChatMember.user_id == me.id
+        )
     )
-    return build_chat_outs(db, [chat], me, {chat.id: last} if last else {})[0]
+    remaining = db.scalar(
+        select(func.count()).select_from(ChatMember).where(ChatMember.chat_id == chat.id)
+    )
+    if remaining == 0:
+        db.delete(chat)  # last one out: remove the group and its messages
+    else:
+        add_system_message(db, chat.id, me, f"{name_of(me)} left")
+    db.commit()
 
 
 @router.get("", response_model=list[ChatOut])
@@ -112,11 +232,7 @@ def list_my_chats(me: User = Depends(get_current_user), db: Session = Depends(ge
 
 @router.get("/{chat_id}", response_model=ChatOut)
 def get_chat(chat_id: int, me: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    chat = get_member_chat(db, chat_id, me)
-    last = db.scalar(
-        select(Message).where(Message.chat_id == chat.id).order_by(Message.id.desc()).limit(1)
-    )
-    return build_chat_outs(db, [chat], me, {chat.id: last} if last else {})[0]
+    return chat_out(db, get_member_chat(db, chat_id, me), me)
 
 
 @router.get("/{chat_id}/messages", response_model=list[MessageOut])
