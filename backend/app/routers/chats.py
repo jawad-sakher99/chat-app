@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app import storage
 from app.database import get_db
+from app.audio import MAX_VOICE_BYTES, MAX_VOICE_MS, InvalidAudio, detect_audio
 from app.deps import get_current_user
 from app.images import InvalidImage, make_chat_image
 from app.models import Chat, ChatMember, Message, Reaction, User
@@ -477,6 +478,49 @@ def send_image(
     return broadcast_message(db, message)
 
 
+@router.post(
+    "/{chat_id}/messages/voice", response_model=MessageOut, status_code=status.HTTP_201_CREATED
+)
+def send_voice(
+    chat_id: int,
+    file: UploadFile = File(...),
+    duration_ms: int = Form(..., ge=1, le=MAX_VOICE_MS),
+    reply_to_id: int | None = Form(default=None),
+    me: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Send a voice note recorded in the browser (stored as-is after a format check)."""
+    get_member_chat(db, chat_id, me)
+    check_reply_target(db, chat_id, reply_to_id)
+    data = file.file.read(MAX_VOICE_BYTES + 1)
+    if len(data) > MAX_VOICE_BYTES:
+        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "Voice note is too long")
+    try:
+        content_type, ext = detect_audio(data)
+    except InvalidAudio as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e))
+
+    key = f"chats/{chat_id}/{uuid.uuid4().hex}.{ext}"
+    storage.upload_bytes(key, data, content_type)
+    message = Message(
+        chat_id=chat_id,
+        sender_id=me.id,
+        kind="voice",
+        text="",
+        reply_to_id=reply_to_id,
+        media_key=key,
+        media_type=content_type,
+        media_duration_ms=duration_ms,
+    )
+    db.add(message)
+    try:
+        db.commit()
+    except Exception:
+        storage.delete_object(key)
+        raise
+    return broadcast_message(db, message)
+
+
 @router.patch("/{chat_id}/messages/{message_id}", response_model=MessageOut)
 def edit_message(
     chat_id: int,
@@ -605,6 +649,8 @@ def forward_message(
             media_key=original.media_key,  # same stored file, no copy needed
             media_width=original.media_width,
             media_height=original.media_height,
+            media_type=original.media_type,
+            media_duration_ms=original.media_duration_ms,
             forwarded=True,
         )
         for target in targets
