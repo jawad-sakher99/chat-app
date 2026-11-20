@@ -72,6 +72,9 @@ class Message(Base):
     # Reply: the message being quoted (same chat). SET NULL keeps the reply if it's removed.
     reply_to_id: Mapped[int | None] = mapped_column(ForeignKey("messages.id", ondelete="SET NULL"))
     forwarded: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Soft delete: the row stays (ids, order, replies keep working) but the content is wiped.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
