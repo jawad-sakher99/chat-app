@@ -1,12 +1,16 @@
+import logging
+import uuid
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app import storage
 from app.database import get_db
 from app.deps import get_current_user
+from app.images import InvalidImage, make_chat_image
 from app.models import Chat, ChatMember, Message, Reaction, User
 from app.realtime import publish
 from app.schemas import (
@@ -28,6 +32,10 @@ from app.schemas import (
 )
 
 router = APIRouter(prefix="/chats", tags=["chats"])
+log = logging.getLogger(__name__)
+
+MAX_IMAGE_BYTES = 10 * 1024 * 1024  # 10 MB upload limit (stored version is much smaller)
+MAX_CAPTION = 1000
 
 
 def get_member_chat(db: Session, chat_id: int, user: User) -> Chat:
@@ -85,6 +93,8 @@ def messages_out(db: Session, messages: list[Message]) -> list[MessageOut]:
     outs = []
     for m in messages:
         out = MessageOut.model_validate(m)
+        if m.media_key and not m.deleted_at:
+            out.media_url = storage.presigned_url(m.media_key)
         out.reactions = [
             ReactionGroup(emoji=emoji, user_ids=ids)
             for emoji, ids in reactions.get(m.id, {}).items()
@@ -402,21 +412,69 @@ def send_message(
     db: Session = Depends(get_db),
 ):
     get_member_chat(db, chat_id, me)
-    if body.reply_to_id is not None:
-        original = db.get(Message, body.reply_to_id)
-        if (
-            original is None
-            or original.chat_id != chat_id
-            or original.kind == "system"
-            or original.deleted_at is not None
-        ):
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Can't reply to that message")
+    check_reply_target(db, chat_id, body.reply_to_id)
     message = Message(
         chat_id=chat_id, sender_id=me.id, text=body.text, reply_to_id=body.reply_to_id
     )
     db.add(message)
     db.commit()
     return broadcast_message(db, message)  # also reaches my other devices
+
+
+def check_reply_target(db: Session, chat_id: int, reply_to_id: int | None) -> None:
+    if reply_to_id is None:
+        return
+    original = db.get(Message, reply_to_id)
+    if (
+        original is None
+        or original.chat_id != chat_id
+        or original.kind == "system"
+        or original.deleted_at is not None
+    ):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Can't reply to that message")
+
+
+@router.post(
+    "/{chat_id}/messages/image", response_model=MessageOut, status_code=status.HTTP_201_CREATED
+)
+def send_image(
+    chat_id: int,
+    file: UploadFile = File(...),
+    caption: str = Form(default="", max_length=MAX_CAPTION),
+    reply_to_id: int | None = Form(default=None),
+    me: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Send a photo (with optional caption). Stored resized as WebP, metadata stripped."""
+    get_member_chat(db, chat_id, me)
+    check_reply_target(db, chat_id, reply_to_id)
+    data = file.file.read(MAX_IMAGE_BYTES + 1)
+    if len(data) > MAX_IMAGE_BYTES:
+        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "Image must be 10 MB or smaller")
+    try:
+        image, width, height = make_chat_image(data)
+    except InvalidImage as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e))
+
+    key = f"chats/{chat_id}/{uuid.uuid4().hex}.webp"
+    storage.upload_bytes(key, image, "image/webp")
+    message = Message(
+        chat_id=chat_id,
+        sender_id=me.id,
+        kind="image",
+        text=caption.strip(),
+        reply_to_id=reply_to_id,
+        media_key=key,
+        media_width=width,
+        media_height=height,
+    )
+    db.add(message)
+    try:
+        db.commit()
+    except Exception:
+        storage.delete_object(key)  # don't leave an orphan file behind
+        raise
+    return broadcast_message(db, message)
 
 
 @router.patch("/{chat_id}/messages/{message_id}", response_model=MessageOut)
@@ -452,11 +510,19 @@ def delete_message(
 ):
     """Delete my message for everyone (soft delete: content wiped, row kept)."""
     message = get_own_message(db, chat_id, message_id, me)
+    media_key = message.media_key
     message.text = ""
     message.reply_to_id = None
+    message.media_key = None
     message.deleted_at = datetime.now(timezone.utc)
     db.execute(Reaction.__table__.delete().where(Reaction.message_id == message.id))
     db.commit()
+    # Forwarded copies share the same file: only remove it when nothing uses it any more.
+    if media_key and not db.scalar(select(Message.id).where(Message.media_key == media_key).limit(1)):
+        try:
+            storage.delete_object(media_key)
+        except Exception:
+            log.warning("Could not delete media %s", media_key, exc_info=True)
     return broadcast_message(db, message, "message.updated")
 
 
@@ -536,6 +602,9 @@ def forward_message(
             sender_id=me.id,
             kind=original.kind,
             text=original.text,
+            media_key=original.media_key,  # same stored file, no copy needed
+            media_width=original.media_width,
+            media_height=original.media_height,
             forwarded=True,
         )
         for target in targets

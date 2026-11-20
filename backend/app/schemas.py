@@ -116,10 +116,13 @@ class MessageOut(BaseModel):
     id: int
     chat_id: int
     sender_id: int
-    kind: str  # "text" | "system"
-    text: str
+    kind: str  # "text" | "image" | "system"
+    text: str  # for images: the caption ("" if none)
     created_at: datetime
     forwarded: bool = False
+    media_url: str | None = None  # short-lived presigned link (images, voice notes)
+    media_width: int | None = None
+    media_height: int | None = None
     edited_at: datetime | None = None
     deleted_at: datetime | None = None  # set = "This message was deleted"
     reply_to: ReplyPreview | None = None  # filled in by messages_out()
