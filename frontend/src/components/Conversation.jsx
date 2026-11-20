@@ -10,6 +10,7 @@ import ForwardDialog from './ForwardDialog'
 import MessageBubble from './MessageBubble'
 
 const PAGE_SIZE = 50 // must match the backend default
+const EDIT_WINDOW_MS = 15 * 60 * 1000 // must match the backend (15 minutes)
 const TYPING_SEND_EVERY_MS = 2500 // throttle: at most one typing event per 2.5 s
 
 // Combine two message lists, dropping duplicates, ordered by id (= send order).
@@ -37,6 +38,7 @@ export default function Conversation({ chatId }) {
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const [replyTo, setReplyTo] = useState(null) // message being replied to
+  const [editing, setEditing] = useState(null) // my message being edited
   const [forwarding, setForwarding] = useState(null) // message being forwarded
   const [highlightId, setHighlightId] = useState(null)
 
@@ -83,6 +85,23 @@ export default function Conversation({ chatId }) {
       // Duplicates are dropped by id (my own sends arrive both as the HTTP reply and here).
       setMessages((prev) => mergeById(prev, [event.message]))
       if (event.message.kind === 'system') refreshChat() // members or name changed
+    } else if (event.type === 'message.updated' && event.message.chat_id === chatId) {
+      const updated = event.message
+      setMessages((prev) =>
+        mergeById(prev, [updated]).map((m) =>
+          // Keep quotes of this message in sync (edited text / deleted).
+          m.reply_to?.id === updated.id
+            ? {
+                ...m,
+                reply_to: {
+                  ...m.reply_to,
+                  text: updated.deleted_at ? '' : updated.text.slice(0, 200),
+                  deleted: Boolean(updated.deleted_at),
+                },
+              }
+            : m,
+        ),
+      )
     } else if (event.type === 'read' && event.chat_id === chatId) {
       setReadState((prev) => {
         const others = prev.filter((r) => r.user_id !== event.user_id)
@@ -161,6 +180,17 @@ export default function Conversation({ chatId }) {
     if (!body || sending) return
     setSending(true)
     try {
+      if (editing) {
+        const updated = await api(`/chats/${chatId}/messages/${editing.id}`, {
+          method: 'PATCH',
+          body: { text: body },
+        })
+        setMessages((prev) => mergeById(prev, [updated]))
+        setEditing(null)
+        setText('')
+        setError('')
+        return
+      }
       const message = await api(`/chats/${chatId}/messages`, {
         method: 'POST',
         body: { text: body, reply_to_id: replyTo?.id ?? null },
@@ -193,8 +223,8 @@ export default function Conversation({ chatId }) {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault()
       send()
-    } else if (e.key === 'Escape' && replyTo) {
-      setReplyTo(null)
+    } else if (e.key === 'Escape' && (replyTo || editing)) {
+      cancelCompose()
     }
   }
 
@@ -210,12 +240,33 @@ export default function Conversation({ chatId }) {
     setTimeout(() => setHighlightId((h) => (h === id ? null : h)), 1500)
   }
 
-  function onAction(action, m) {
+  function cancelCompose() {
+    if (editing) setText('')
+    setEditing(null)
+    setReplyTo(null)
+  }
+
+  async function onAction(action, m) {
     if (action === 'reply') {
+      setEditing(null)
       setReplyTo(m)
       input.current?.focus()
     } else if (action === 'forward') {
       setForwarding(m)
+    } else if (action === 'edit') {
+      setReplyTo(null)
+      setEditing(m)
+      setText(m.text)
+      input.current?.focus()
+    } else if (action === 'delete') {
+      if (!window.confirm('Delete this message for everyone?')) return
+      try {
+        const updated = await api(`/chats/${chatId}/messages/${m.id}`, { method: 'DELETE' })
+        setMessages((prev) => mergeById(prev, [updated]))
+        if (editing?.id === m.id) cancelCompose()
+      } catch (err) {
+        setError(err.message)
+      }
     }
   }
 
@@ -239,10 +290,20 @@ export default function Conversation({ chatId }) {
   const subtitle = chat.is_group
     ? chat.members.map((m) => (m.id === user.id ? 'You' : displayName(m))).join(', ')
     : other && `@${other.username}`
-  const actionsFor = () => [
-    { id: 'reply', label: 'Reply' },
-    { id: 'forward', label: 'Forward' },
-  ]
+  // Which menu items a message gets (deleted messages get none).
+  const actionsFor = (m) => {
+    if (m.deleted_at) return []
+    const actions = [
+      { id: 'reply', label: 'Reply' },
+      { id: 'forward', label: 'Forward' },
+    ]
+    if (m.sender_id === user.id) {
+      const age = Date.now() - new Date(m.created_at).getTime()
+      if (m.kind === 'text' && age < EDIT_WINDOW_MS) actions.push({ id: 'edit', label: 'Edit' })
+      actions.push({ id: 'delete', label: 'Delete', danger: true })
+    }
+    return actions
+  }
 
   return (
     <div className="conversation">
@@ -323,6 +384,17 @@ export default function Conversation({ chatId }) {
 
       {notice && <p className="notice" role="status">{notice}</p>}
       {error && <p className="auth-error composer-error">{error}</p>}
+      {editing && (
+        <div className="reply-bar editing-bar">
+          <div className="reply-bar-text">
+            <span className="quote-name">Editing message</span>
+            <span className="quote-text">{editing.text}</span>
+          </div>
+          <button type="button" className="icon-btn" onClick={cancelCompose} aria-label="Cancel edit">
+            ✕
+          </button>
+        </div>
+      )}
       {replyTo && (
         <div className="reply-bar" style={{ borderColor: colorFor(replyTo.sender_id) }}>
           <div className="reply-bar-text">
@@ -363,10 +435,10 @@ export default function Conversation({ chatId }) {
           type="submit"
           className="send-btn"
           disabled={!text.trim() || sending}
-          aria-label="Send"
-          title="Send"
+          aria-label={editing ? 'Save edit' : 'Send'}
+          title={editing ? 'Save edit' : 'Send'}
         >
-          ➤
+          {editing ? '✓' : '➤'}
         </button>
       </form>
 

@@ -1023,3 +1023,19 @@ a.chat-row.active {
 .mine .bubble-menu-btn {
   background: var(--bubble-mine);
 }
+
+/* Edit / delete */
+.deleted-text {
+  font-style: italic;
+  color: var(--text-muted);
+}
+.edited-label {
+  margin-right: 4px;
+  font-style: italic;
+}
+.editing-bar {
+  border-color: var(--accent);
+}
+.editing-bar .quote-name {
+  color: var(--accent);
+}

@@ -80,6 +80,12 @@ export function ChatsProvider({ children }) {
     } else if (event.type === 'read' && event.user_id === user.id) {
       // I read this chat (here or on another device): clear its badge.
       setChats((prev) => prev?.map((c) => (c.id === event.chat_id ? { ...c, unread_count: 0 } : c)))
+    } else if (event.type === 'message.updated') {
+      // Edited/deleted: refresh the preview if it's the chat's last message.
+      const msg = event.message
+      setChats((prev) =>
+        prev?.map((c) => (c.last_message?.id === msg.id ? { ...c, last_message: msg } : c)),
+      )
     } else if (event.type === 'chat.removed') {
       setChats((prev) => prev?.filter((c) => c.id !== event.chat_id) ?? prev)
     } else if (event.type === 'resync') {

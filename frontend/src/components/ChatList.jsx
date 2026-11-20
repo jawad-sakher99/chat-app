@@ -50,7 +50,8 @@ export default function ChatList() {
             const mine = last?.sender_id === user.id
             const sender = chat.members.find((m) => m.id === last?.sender_id)
             let prefix = ''
-            if (last?.kind === 'text' && mine) prefix = 'You: '
+            if (last?.deleted_at) prefix = ''
+            else if (last?.kind === 'text' && mine) prefix = 'You: '
             else if (last?.kind === 'text' && chat.is_group && sender) {
               prefix = `${displayName(sender)}: `
             }
@@ -74,7 +75,11 @@ export default function ChatList() {
                       ) : (
                         <span className="user-row-sub">
                           {prefix}
-                          {last?.text}
+                          {last?.deleted_at ? (
+                            <i>🚫 {mine ? 'You deleted this message' : 'This message was deleted'}</i>
+                          ) : (
+                            last?.text
+                          )}
                         </span>
                       )}
                       {chat.unread_count > 0 && (
