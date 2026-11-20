@@ -80,6 +80,15 @@ class TokenResponse(BaseModel):
 
 # ---- Chats & messages ----
 
+class ReplyPreview(BaseModel):
+    """A short quote of the message being replied to."""
+
+    id: int
+    sender_id: int
+    kind: str
+    text: str  # shortened
+
+
 class MessageOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -89,10 +98,13 @@ class MessageOut(BaseModel):
     kind: str  # "text" | "system"
     text: str
     created_at: datetime
+    forwarded: bool = False
+    reply_to: ReplyPreview | None = None  # filled in by messages_out()
 
 
 class MessageCreate(BaseModel):
     text: str = Field(max_length=4000)
+    reply_to_id: int | None = None
 
     @field_validator("text")
     @classmethod
@@ -101,6 +113,10 @@ class MessageCreate(BaseModel):
         if not v:
             raise ValueError("Message can't be empty")
         return v
+
+
+class ForwardRequest(BaseModel):
+    chat_ids: list[int] = Field(min_length=1, max_length=10)
 
 
 class DirectChatCreate(BaseModel):

@@ -10,6 +10,7 @@ from app.realtime import publish
 from app.schemas import (
     ChatOut,
     DirectChatCreate,
+    ForwardRequest,
     GroupCreate,
     GroupRename,
     MarkRead,
@@ -18,6 +19,7 @@ from app.schemas import (
     MessageOut,
     PublicUserOut,
     ReadState,
+    ReplyPreview,
 )
 
 router = APIRouter(prefix="/chats", tags=["chats"])
@@ -50,11 +52,39 @@ def member_ids(db: Session, chat_id: int) -> list[int]:
     return list(db.scalars(select(ChatMember.user_id).where(ChatMember.chat_id == chat_id)))
 
 
-def broadcast_message(db: Session, message: Message) -> None:
+QUOTE_LENGTH = 200
+
+
+def messages_out(db: Session, messages: list[Message]) -> list[MessageOut]:
+    """Turn messages into API objects, attaching reply quotes with ONE extra query."""
+    reply_ids = {m.reply_to_id for m in messages if m.reply_to_id}
+    originals = (
+        {o.id: o for o in db.scalars(select(Message).where(Message.id.in_(reply_ids)))}
+        if reply_ids
+        else {}
+    )
+    outs = []
+    for m in messages:
+        out = MessageOut.model_validate(m)
+        original = originals.get(m.reply_to_id)
+        if original is not None:
+            out.reply_to = ReplyPreview(
+                id=original.id,
+                sender_id=original.sender_id,
+                kind=original.kind,
+                text=original.text[:QUOTE_LENGTH],
+            )
+        outs.append(out)
+    return outs
+
+
+def broadcast_message(db: Session, message: Message) -> MessageOut:
     """After commit: push the saved message to every member's open sockets."""
     db.refresh(message)  # make sure id / created_at from the database are loaded
-    payload = MessageOut.model_validate(message).model_dump(mode="json")
+    out = messages_out(db, [message])[0]
+    payload = out.model_dump(mode="json")
     publish(member_ids(db, message.chat_id), {"type": "message.new", "message": payload})
+    return out
 
 
 def last_message_of(db: Session, chat_id: int) -> Message | None:
@@ -326,7 +356,7 @@ def list_messages(
     if before_id is not None:
         query = query.where(Message.id < before_id)
     newest_first = db.scalars(query.order_by(Message.id.desc()).limit(limit)).all()
-    return list(reversed(newest_first))
+    return messages_out(db, list(reversed(newest_first)))
 
 
 @router.post("/{chat_id}/messages", response_model=MessageOut, status_code=status.HTTP_201_CREATED)
@@ -337,8 +367,46 @@ def send_message(
     db: Session = Depends(get_db),
 ):
     get_member_chat(db, chat_id, me)
-    message = Message(chat_id=chat_id, sender_id=me.id, text=body.text)
+    if body.reply_to_id is not None:
+        original = db.get(Message, body.reply_to_id)
+        if original is None or original.chat_id != chat_id or original.kind == "system":
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Can't reply to that message")
+    message = Message(
+        chat_id=chat_id, sender_id=me.id, text=body.text, reply_to_id=body.reply_to_id
+    )
     db.add(message)
     db.commit()
-    broadcast_message(db, message)  # also reaches my other devices
-    return message
+    return broadcast_message(db, message)  # also reaches my other devices
+
+
+@router.post(
+    "/{chat_id}/messages/{message_id}/forward",
+    response_model=list[MessageOut],
+    status_code=status.HTTP_201_CREATED,
+)
+def forward_message(
+    chat_id: int,
+    message_id: int,
+    body: ForwardRequest,
+    me: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Copy a message into other chats I'm in, marked as forwarded."""
+    get_member_chat(db, chat_id, me)
+    original = db.get(Message, message_id)
+    if original is None or original.chat_id != chat_id or original.kind == "system":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Message not found")
+    targets = [get_member_chat(db, target_id, me) for target_id in dict.fromkeys(body.chat_ids)]
+    copies = [
+        Message(
+            chat_id=target.id,
+            sender_id=me.id,
+            kind=original.kind,
+            text=original.text,
+            forwarded=True,
+        )
+        for target in targets
+    ]
+    db.add_all(copies)
+    db.commit()
+    return [broadcast_message(db, copy) for copy in copies]
