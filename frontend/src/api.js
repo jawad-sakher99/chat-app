@@ -1,0 +1,52 @@
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+const TOKEN_KEY = 'token'
+
+export const getToken = () => localStorage.getItem(TOKEN_KEY)
+export const setToken = (t) => localStorage.setItem(TOKEN_KEY, t)
+export const clearToken = () => localStorage.removeItem(TOKEN_KEY)
+
+export class ApiError extends Error {
+  constructor(message, status) {
+    super(message)
+    this.status = status
+  }
+}
+
+// Turn FastAPI error bodies into one readable message.
+// `detail` is a string for HTTPException, or a list of field errors for validation (422).
+function errorMessage(body, status) {
+  const d = body?.detail
+  if (typeof d === 'string') return d
+  if (Array.isArray(d) && d.length) {
+    return d
+      .map((e) => {
+        const field = e.loc?.[e.loc.length - 1]
+        const msg = (e.msg || '').replace(/^Value error, /, '')
+        return field ? `${field}: ${msg}` : msg
+      })
+      .join('\n')
+  }
+  return `Request failed (${status})`
+}
+
+export async function api(path, { method = 'GET', body } = {}) {
+  const headers = {}
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const token = getToken()
+  if (token) headers.Authorization = `Bearer ${token}`
+
+  let res
+  try {
+    res = await fetch(API_URL + path, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    })
+  } catch {
+    throw new ApiError('Cannot reach the server. Is the backend running?', 0)
+  }
+
+  const data = await res.json().catch(() => null)
+  if (!res.ok) throw new ApiError(errorMessage(data, res.status), res.status)
+  return data
+}
