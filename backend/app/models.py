@@ -101,3 +101,18 @@ class Reaction(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class PushSubscription(Base):
+    """A browser/device that agreed to receive push notifications for a user."""
+
+    __tablename__ = "push_subscriptions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    endpoint: Mapped[str] = mapped_column(Text, unique=True)  # push service URL for this device
+    p256dh: Mapped[str] = mapped_column(String(200))  # browser's public key (payload encryption)
+    auth: Mapped[str] = mapped_column(String(100))  # browser's auth secret
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
