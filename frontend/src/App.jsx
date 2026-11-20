@@ -37,8 +37,10 @@ export default function App() {
           >
             <Route path="/" element={null} />
             <Route path="/search" element={null} />
+            <Route path="/new-group" element={null} />
             <Route path="/profile" element={null} />
             <Route path="/chats/:chatId" element={null} />
+            <Route path="/chats/:chatId/info" element={null} />
           </Route>
           <Route path="/login" element={<GuestOnly><AuthPage mode="login" /></GuestOnly>} />
           <Route path="/signup" element={<GuestOnly><AuthPage mode="signup" /></GuestOnly>} />

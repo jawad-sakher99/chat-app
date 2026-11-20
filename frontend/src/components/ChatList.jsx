@@ -41,6 +41,12 @@ export default function ChatList() {
           {chats.map((chat) => {
             const last = chat.last_message
             const mine = last?.sender_id === user.id
+            const sender = chat.members.find((m) => m.id === last?.sender_id)
+            let prefix = ''
+            if (last?.kind === 'text' && mine) prefix = 'You: '
+            else if (last?.kind === 'text' && chat.is_group && sender) {
+              prefix = `${displayName(sender)}: `
+            }
             return (
               <li key={chat.id}>
                 <NavLink to={`/chats/${chat.id}`} className="user-row chat-row">
@@ -51,7 +57,7 @@ export default function ChatList() {
                       {last && <span className="chat-row-time">{listTime(last.created_at)}</span>}
                     </div>
                     <span className="user-row-sub">
-                      {mine && 'You: '}
+                      {prefix}
                       {last?.text}
                     </span>
                   </div>

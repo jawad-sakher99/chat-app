@@ -4,7 +4,7 @@ import { api } from '../api'
 import { useAuth } from '../auth'
 import { chatAvatarUser, chatTitle, useChats } from '../chats'
 import { dayKey, dayLabel, timeOf } from '../time'
-import Avatar from './Avatar'
+import Avatar, { colorFor, displayName } from './Avatar'
 
 const PAGE_SIZE = 50 // must match the backend default
 
@@ -131,17 +131,34 @@ export default function Conversation({ chatId }) {
   }
 
   const other = chat.other_user
+  const membersById = Object.fromEntries(chat.members.map((m) => [m.id, m]))
+  const subtitle = chat.is_group
+    ? chat.members.map((m) => (m.id === user.id ? 'You' : displayName(m))).join(', ')
+    : other && `@${other.username}`
   return (
     <div className="conversation">
       <header className="topbar conversation-header">
         <Link to="/" className="icon-btn back-btn mobile-only" aria-label="Back to chats">
           ←
         </Link>
-        <Avatar user={chatAvatarUser(chat)} size={40} />
-        <div className="conversation-title">
-          <strong>{chatTitle(chat)}</strong>
-          {other && <span>@{other.username}</span>}
-        </div>
+        {chat.is_group ? (
+          // Groups: tap the header to open group info.
+          <Link to={`/chats/${chatId}/info`} className="conversation-head-link" title="Group info">
+            <Avatar user={chatAvatarUser(chat)} size={40} />
+            <div className="conversation-title">
+              <strong>{chatTitle(chat)}</strong>
+              <span>{subtitle}</span>
+            </div>
+          </Link>
+        ) : (
+          <div className="conversation-head-link">
+            <Avatar user={chatAvatarUser(chat)} size={40} />
+            <div className="conversation-title">
+              <strong>{chatTitle(chat)}</strong>
+              {subtitle && <span>{subtitle}</span>}
+            </div>
+          </div>
+        )}
       </header>
 
       <div className="messages" ref={scroller} onScroll={onScroll}>
@@ -158,6 +175,11 @@ export default function Conversation({ chatId }) {
         {messages.map((m, i) => {
           const newDay = i === 0 || dayKey(m.created_at) !== dayKey(messages[i - 1].created_at)
           const mine = m.sender_id === user.id
+          // In groups, name the sender above the first bubble of each run of their messages.
+          const prev = messages[i - 1]
+          const showSender =
+            chat.is_group && !mine && (newDay || prev.sender_id !== m.sender_id || prev.kind !== 'text')
+          const sender = membersById[m.sender_id]
           return (
             <Fragment key={m.id}>
               {newDay && (
@@ -165,12 +187,23 @@ export default function Conversation({ chatId }) {
                   <span>{dayLabel(m.created_at)}</span>
                 </p>
               )}
-              <div className={`bubble-row ${mine ? 'mine' : 'theirs'}`}>
-                <div className="bubble">
-                  <span className="bubble-text">{m.text}</span>
-                  <span className="bubble-time">{timeOf(m.created_at)}</span>
+              {m.kind === 'system' ? (
+                <p className="day-chip system-chip">
+                  <span>{m.text}</span>
+                </p>
+              ) : (
+                <div className={`bubble-row ${mine ? 'mine' : 'theirs'}`}>
+                  <div className="bubble">
+                    {showSender && (
+                      <span className="bubble-sender" style={{ color: colorFor(m.sender_id) }}>
+                        {sender ? displayName(sender) : 'Former member'}
+                      </span>
+                    )}
+                    <span className="bubble-text">{m.text}</span>
+                    <span className="bubble-time">{timeOf(m.created_at)}</span>
+                  </div>
                 </div>
-              </div>
+              )}
             </Fragment>
           )
         })}

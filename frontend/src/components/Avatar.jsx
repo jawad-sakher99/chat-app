@@ -4,6 +4,9 @@ const COLORS = ['#00a884', '#53bdeb', '#ff7a6b', '#a17fe0', '#f7b500', '#e26ab6'
 
 export const displayName = (user) => user.display_name || user.username
 
+// Stable colour per user (avatar background, sender names in groups).
+export const colorFor = (id) => COLORS[id % COLORS.length]
+
 function initials(user) {
   const words = displayName(user).replace(/_/g, ' ').trim().split(/\s+/)
   return words.slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('')
@@ -29,7 +32,7 @@ export default function Avatar({ user, size = 40 }) {
   return (
     <span
       className="avatar avatar-fallback"
-      style={{ ...style, background: COLORS[user.id % COLORS.length] }}
+      style={{ ...style, background: colorFor(user.id) }}
       aria-hidden="true"
     >
       {initials(user)}
