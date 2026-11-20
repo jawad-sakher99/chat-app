@@ -1,4 +1,5 @@
-# Local development database only. Start: docker compose up -d
+# Local development services only (the app itself runs without Docker).
+# Start: docker compose up -d     First time only: bash scripts/setup-storage.sh
 services:
   db:
     image: postgres:16
@@ -17,5 +18,26 @@ services:
       timeout: 3s
       retries: 20
 
+  # S3-compatible object storage for avatars, images and voice notes.
+  storage:
+    image: dxflrs/garage:v2.1.0
+    restart: unless-stopped
+    environment:
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:?set GARAGE_RPC_SECRET in .env}
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:?set GARAGE_ADMIN_TOKEN in .env}
+    ports:
+      - "127.0.0.1:3900:3900"   # S3 API
+    volumes:
+      - ./storage/garage.toml:/etc/garage.toml:ro
+      - garage-meta:/var/lib/garage/meta
+      - garage-data:/var/lib/garage/data
+    healthcheck:
+      test: ["CMD", "/garage", "status"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
 volumes:
   pgdata:
+  garage-meta:
+  garage-data:
