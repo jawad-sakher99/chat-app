@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.deps import get_current_user
 from app.models import Chat, ChatMember, Message, User
+from app.realtime import publish
 from app.schemas import (
     ChatOut,
     DirectChatCreate,
@@ -41,6 +42,17 @@ def add_system_message(db: Session, chat_id: int, actor: User, text: str) -> Mes
     message = Message(chat_id=chat_id, sender_id=actor.id, kind="system", text=text)
     db.add(message)
     return message
+
+
+def member_ids(db: Session, chat_id: int) -> list[int]:
+    return list(db.scalars(select(ChatMember.user_id).where(ChatMember.chat_id == chat_id)))
+
+
+def broadcast_message(db: Session, message: Message) -> None:
+    """After commit: push the saved message to every member's open sockets."""
+    db.refresh(message)  # make sure id / created_at from the database are loaded
+    payload = MessageOut.model_validate(message).model_dump(mode="json")
+    publish(member_ids(db, message.chat_id), {"type": "message.new", "message": payload})
 
 
 def last_message_of(db: Session, chat_id: int) -> Message | None:
@@ -151,8 +163,9 @@ def create_group(
     db.flush()
     db.add_all([ChatMember(chat_id=chat.id, user_id=u.id) for u in [me, *others]])
     # A first (system) message makes the group show up in everyone's chat list right away.
-    add_system_message(db, chat.id, me, f"{name_of(me)} created the group “{body.name}”")
+    event = add_system_message(db, chat.id, me, f"{name_of(me)} created the group “{body.name}”")
     db.commit()
+    broadcast_message(db, event)
     return chat_out(db, chat, me)
 
 
@@ -166,8 +179,9 @@ def rename_group(
     chat = get_member_group(db, chat_id, me)
     if body.name != chat.name:
         chat.name = body.name
-        add_system_message(db, chat.id, me, f"{name_of(me)} renamed the group to “{body.name}”")
+        event = add_system_message(db, chat.id, me, f"{name_of(me)} renamed the group to “{body.name}”")
         db.commit()
+        broadcast_message(db, event)
     return chat_out(db, chat, me)
 
 
@@ -185,8 +199,9 @@ def add_members(
     if new:
         db.add_all([ChatMember(chat_id=chat.id, user_id=u.id) for u in new])
         names = ", ".join(name_of(u) for u in new)
-        add_system_message(db, chat.id, me, f"{name_of(me)} added {names}")
+        event = add_system_message(db, chat.id, me, f"{name_of(me)} added {names}")
         db.commit()
+        broadcast_message(db, event)  # includes the new members
     return chat_out(db, chat, me)
 
 
@@ -201,11 +216,15 @@ def leave_group(chat_id: int, me: User = Depends(get_current_user), db: Session 
     remaining = db.scalar(
         select(func.count()).select_from(ChatMember).where(ChatMember.chat_id == chat.id)
     )
+    event = None
     if remaining == 0:
         db.delete(chat)  # last one out: remove the group and its messages
     else:
-        add_system_message(db, chat.id, me, f"{name_of(me)} left")
+        event = add_system_message(db, chat.id, me, f"{name_of(me)} left")
     db.commit()
+    if event is not None:
+        broadcast_message(db, event)
+    publish([me.id], {"type": "chat.removed", "chat_id": chat_id})  # my other devices
 
 
 @router.get("", response_model=list[ChatOut])
@@ -267,5 +286,5 @@ def send_message(
     message = Message(chat_id=chat_id, sender_id=me.id, text=body.text)
     db.add(message)
     db.commit()
-    db.refresh(message)  # load id and created_at set by the database
+    broadcast_message(db, message)  # also reaches my other devices
     return message
