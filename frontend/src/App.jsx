@@ -1,9 +1,8 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth'
+import { ChatsProvider } from './chats'
 import AuthPage from './pages/AuthPage'
-import Home from './pages/Home'
-import Profile from './pages/Profile'
-import Search from './pages/Search'
+import ChatLayout from './pages/ChatLayout'
 
 // Only logged-in users get through; others go to /login.
 function RequireAuth({ children }) {
@@ -24,9 +23,23 @@ export default function App() {
     <AuthProvider>
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<RequireAuth><Home /></RequireAuth>} />
-          <Route path="/profile" element={<RequireAuth><Profile /></RequireAuth>} />
-          <Route path="/search" element={<RequireAuth><Search /></RequireAuth>} />
+          {/* One persistent layout for all logged-in screens: the chat list stays
+              loaded while you move between chats, search and profile. */}
+          <Route
+            element={
+              <RequireAuth>
+                <ChatsProvider>
+                  <ChatLayout />
+                  <Outlet />
+                </ChatsProvider>
+              </RequireAuth>
+            }
+          >
+            <Route path="/" element={null} />
+            <Route path="/search" element={null} />
+            <Route path="/profile" element={null} />
+            <Route path="/chats/:chatId" element={null} />
+          </Route>
           <Route path="/login" element={<GuestOnly><AuthPage mode="login" /></GuestOnly>} />
           <Route path="/signup" element={<GuestOnly><AuthPage mode="signup" /></GuestOnly>} />
           <Route path="*" element={<Navigate to="/" replace />} />
