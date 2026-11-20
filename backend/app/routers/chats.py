@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import get_current_user
-from app.models import Chat, ChatMember, Message, User
+from app.models import Chat, ChatMember, Message, Reaction, User
 from app.realtime import publish
 from app.schemas import (
     ChatOut,
@@ -21,6 +21,8 @@ from app.schemas import (
     MessageEdit,
     MessageOut,
     PublicUserOut,
+    ReactionGroup,
+    ReactionSet,
     ReadState,
     ReplyPreview,
 )
@@ -60,16 +62,33 @@ EDIT_WINDOW = timedelta(minutes=15)
 
 
 def messages_out(db: Session, messages: list[Message]) -> list[MessageOut]:
-    """Turn messages into API objects, attaching reply quotes with ONE extra query."""
+    """Turn messages into API objects.
+
+    Reply quotes and reactions are attached with one extra query each for the whole
+    page (never one query per message).
+    """
     reply_ids = {m.reply_to_id for m in messages if m.reply_to_id}
     originals = (
         {o.id: o for o in db.scalars(select(Message).where(Message.id.in_(reply_ids)))}
         if reply_ids
         else {}
     )
+    reactions: dict[int, dict[str, list[int]]] = {}
+    if messages:
+        rows = db.scalars(
+            select(Reaction)
+            .where(Reaction.message_id.in_([m.id for m in messages]))
+            .order_by(Reaction.created_at)
+        )
+        for r in rows:
+            reactions.setdefault(r.message_id, {}).setdefault(r.emoji, []).append(r.user_id)
     outs = []
     for m in messages:
         out = MessageOut.model_validate(m)
+        out.reactions = [
+            ReactionGroup(emoji=emoji, user_ids=ids)
+            for emoji, ids in reactions.get(m.id, {}).items()
+        ]
         original = originals.get(m.reply_to_id)
         if original is not None:
             out.reply_to = ReplyPreview(
@@ -436,7 +455,55 @@ def delete_message(
     message.text = ""
     message.reply_to_id = None
     message.deleted_at = datetime.now(timezone.utc)
+    db.execute(Reaction.__table__.delete().where(Reaction.message_id == message.id))
     db.commit()
+    return broadcast_message(db, message, "message.updated")
+
+
+def get_reactable_message(db: Session, chat_id: int, message_id: int, me: User) -> Message:
+    get_member_chat(db, chat_id, me)
+    message = db.get(Message, message_id)
+    if (
+        message is None
+        or message.chat_id != chat_id
+        or message.kind == "system"
+        or message.deleted_at is not None
+    ):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Message not found")
+    return message
+
+
+@router.put("/{chat_id}/messages/{message_id}/reaction", response_model=MessageOut)
+def set_reaction(
+    chat_id: int,
+    message_id: int,
+    body: ReactionSet,
+    me: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """React to a message. One reaction per person: a new emoji replaces the old one."""
+    message = get_reactable_message(db, chat_id, message_id, me)
+    existing = db.get(Reaction, (message.id, me.id))
+    if existing is None:
+        db.add(Reaction(message_id=message.id, user_id=me.id, emoji=body.emoji))
+    else:
+        existing.emoji = body.emoji
+    db.commit()
+    return broadcast_message(db, message, "message.updated")
+
+
+@router.delete("/{chat_id}/messages/{message_id}/reaction", response_model=MessageOut)
+def remove_reaction(
+    chat_id: int,
+    message_id: int,
+    me: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    message = get_reactable_message(db, chat_id, message_id, me)
+    existing = db.get(Reaction, (message.id, me.id))
+    if existing is not None:
+        db.delete(existing)
+        db.commit()
     return broadcast_message(db, message, "message.updated")
 
 

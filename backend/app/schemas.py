@@ -90,6 +90,26 @@ class ReplyPreview(BaseModel):
     deleted: bool = False
 
 
+# Allowed reactions (same set as the UI shows).
+REACTION_EMOJIS = ("❤️", "😂", "👍", "😮", "😢", "🙏")
+
+
+class ReactionGroup(BaseModel):
+    emoji: str
+    user_ids: list[int]  # who reacted with this emoji
+
+
+class ReactionSet(BaseModel):
+    emoji: str
+
+    @field_validator("emoji")
+    @classmethod
+    def allowed(cls, v: str) -> str:
+        if v not in REACTION_EMOJIS:
+            raise ValueError(f"Reaction must be one of {' '.join(REACTION_EMOJIS)}")
+        return v
+
+
 class MessageOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -103,6 +123,7 @@ class MessageOut(BaseModel):
     edited_at: datetime | None = None
     deleted_at: datetime | None = None  # set = "This message was deleted"
     reply_to: ReplyPreview | None = None  # filled in by messages_out()
+    reactions: list[ReactionGroup] = []  # filled in by messages_out()
 
 
 class MessageCreate(BaseModel):
