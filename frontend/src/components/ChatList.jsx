@@ -62,16 +62,27 @@ export default function ChatList() {
                   <div className="user-row-text">
                     <div className="chat-row-top">
                       <span className="user-row-name">{chatTitle(chat)}</span>
-                      {last && <span className="chat-row-time">{listTime(last.created_at)}</span>}
+                      {last && (
+                        <span className={`chat-row-time ${chat.unread_count ? 'unread' : ''}`}>
+                          {listTime(last.created_at)}
+                        </span>
+                      )}
                     </div>
-                    {typingNow ? (
-                      <span className="user-row-sub typing-text">{typingNow}</span>
-                    ) : (
-                      <span className="user-row-sub">
-                        {prefix}
-                        {last?.text}
-                      </span>
-                    )}
+                    <div className="chat-row-bottom">
+                      {typingNow ? (
+                        <span className="user-row-sub typing-text">{typingNow}</span>
+                      ) : (
+                        <span className="user-row-sub">
+                          {prefix}
+                          {last?.text}
+                        </span>
+                      )}
+                      {chat.unread_count > 0 && (
+                        <span className="unread-badge" aria-label={`${chat.unread_count} unread`}>
+                          {chat.unread_count > 99 ? '99+' : chat.unread_count}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </NavLink>
               </li>

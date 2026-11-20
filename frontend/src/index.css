@@ -785,3 +785,39 @@ a.chat-row.active {
   color: var(--accent);
   font-style: italic;
 }
+
+/* Read receipts + unread badges */
+.ticks {
+  margin-left: 4px;
+  letter-spacing: -3px;
+  color: var(--text-muted);
+}
+.ticks.read {
+  color: #53bdeb;
+}
+.chat-row-bottom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.chat-row-bottom .user-row-sub {
+  flex: 1;
+  min-width: 0;
+}
+.unread-badge {
+  flex-shrink: 0;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.chat-row-time.unread {
+  color: var(--accent);
+}

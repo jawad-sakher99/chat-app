@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { api } from './api'
+import { useAuth } from './auth'
 import { displayName } from './components/Avatar'
 import { useRealtimeEvents } from './realtime'
 
@@ -9,6 +10,7 @@ const TYPING_SHOWN_MS = 5000 // hide "typing…" if no new typing event arrives
 // Holds the chat list so the sidebar and the open conversation share it:
 // after sending a message, the conversation calls reload() and the list re-sorts.
 export function ChatsProvider({ children }) {
+  const { user } = useAuth()
   const [chats, setChats] = useState(null) // null = still loading
   const [error, setError] = useState('')
   // Who is typing where: { [chatId]: { [userId]: expiresAt } }. Never stored on the server.
@@ -68,11 +70,16 @@ export function ChatsProvider({ children }) {
         reload() // new chat, or members/name changed: fetch the fresh list
         return
       }
-      // Move the chat to the top with the new preview.
+      // Move the chat to the top with the new preview; count it as unread if it's not mine.
+      const fromOther = msg.sender_id !== user.id
       setChats((prev) => {
         const chat = prev.find((c) => c.id === msg.chat_id)
-        return [{ ...chat, last_message: msg }, ...prev.filter((c) => c.id !== msg.chat_id)]
+        const unread_count = chat.unread_count + (fromOther ? 1 : 0)
+        return [{ ...chat, last_message: msg, unread_count }, ...prev.filter((c) => c.id !== msg.chat_id)]
       })
+    } else if (event.type === 'read' && event.user_id === user.id) {
+      // I read this chat (here or on another device): clear its badge.
+      setChats((prev) => prev?.map((c) => (c.id === event.chat_id ? { ...c, unread_count: 0 } : c)))
     } else if (event.type === 'chat.removed') {
       setChats((prev) => prev?.filter((c) => c.id !== event.chat_id) ?? prev)
     } else if (event.type === 'resync') {

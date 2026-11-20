@@ -24,6 +24,8 @@ export default function Conversation({ chatId }) {
   const navigate = useNavigate()
 
   const [chat, setChat] = useState(null)
+  const [readState, setReadState] = useState([]) // [{user_id, last_read_message_id}]
+  const lastMarked = useRef(0) // highest id we've already reported as read
   const [messages, setMessages] = useState([])
   const [hasOlder, setHasOlder] = useState(false)
   const [loadingOlder, setLoadingOlder] = useState(false)
@@ -43,6 +45,7 @@ export default function Conversation({ chatId }) {
       .then(([c, msgs]) => {
         if (cancelled) return
         setChat(c)
+        setReadState(c.read_state)
         setMessages(msgs)
         setHasOlder(msgs.length === PAGE_SIZE)
       })
@@ -60,6 +63,7 @@ export default function Conversation({ chatId }) {
         api(`/chats/${chatId}/messages`),
       ])
       setChat(c)
+      setReadState(c.read_state)
       setMessages((prev) => mergeById(prev, latest))
     } catch {
       /* ignore; the next event or reconnect retries */
@@ -72,6 +76,11 @@ export default function Conversation({ chatId }) {
       // Duplicates are dropped by id (my own sends arrive both as the HTTP reply and here).
       setMessages((prev) => mergeById(prev, [event.message]))
       if (event.message.kind === 'system') refreshChat() // members or name changed
+    } else if (event.type === 'read' && event.chat_id === chatId) {
+      setReadState((prev) => {
+        const others = prev.filter((r) => r.user_id !== event.user_id)
+        return [...others, { user_id: event.user_id, last_read_message_id: event.message_id }]
+      })
     } else if (event.type === 'chat.removed' && event.chat_id === chatId) {
       navigate('/', { replace: true })
     } else if (event.type === 'resync') {
@@ -90,6 +99,27 @@ export default function Conversation({ chatId }) {
       el.scrollTop = el.scrollHeight
     }
   }, [messages])
+
+  // Mark messages from others as read while this chat is on screen and the tab is visible.
+  const markRead = useCallback(() => {
+    if (document.visibilityState !== 'visible') return
+    const newest = messages.reduce(
+      (max, m) => (m.sender_id !== user.id && m.id > max ? m.id : max),
+      0,
+    )
+    if (newest > lastMarked.current) {
+      lastMarked.current = newest
+      api(`/chats/${chatId}/read`, { method: 'POST', body: { message_id: newest } }).catch(() => {
+        lastMarked.current = 0 // retry on the next change
+      })
+    }
+  }, [messages, chatId, user.id])
+
+  useEffect(() => {
+    markRead()
+    document.addEventListener('visibilitychange', markRead)
+    return () => document.removeEventListener('visibilitychange', markRead)
+  }, [markRead])
 
   function onScroll() {
     const el = scroller.current
@@ -159,6 +189,10 @@ export default function Conversation({ chatId }) {
   const other = chat.other_user
   const membersById = Object.fromEntries(chat.members.map((m) => [m.id, m]))
   const typingNow = typingLabel(chat, typing, user.id)
+  // My message is "read" when every other member's read position has reached it.
+  const othersRead = readState.filter((r) => r.user_id !== user.id)
+  const isRead = (m) =>
+    othersRead.length > 0 && othersRead.every((r) => (r.last_read_message_id ?? 0) >= m.id)
   const subtitle = chat.is_group
     ? chat.members.map((m) => (m.id === user.id ? 'You' : displayName(m))).join(', ')
     : other && `@${other.username}`
@@ -231,7 +265,18 @@ export default function Conversation({ chatId }) {
                       </span>
                     )}
                     <span className="bubble-text">{m.text}</span>
-                    <span className="bubble-time">{timeOf(m.created_at)}</span>
+                    <span className="bubble-time">
+                      {timeOf(m.created_at)}
+                      {mine && (
+                        <span
+                          className={`ticks ${isRead(m) ? 'read' : ''}`}
+                          title={isRead(m) ? 'Read' : 'Sent'}
+                          aria-label={isRead(m) ? 'Read' : 'Sent'}
+                        >
+                          {isRead(m) ? '✓✓' : '✓'}
+                        </span>
+                      )}
+                    </span>
                   </div>
                 </div>
               )}
