@@ -31,7 +31,7 @@ def signup(body: SignupRequest, db: Session = Depends(get_db)):
         db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, "Email or username already taken")
     db.refresh(user)
-    return TokenResponse(access_token=create_access_token(user.id), user=user)
+    return TokenResponse(access_token=create_access_token(user.id), user=UserOut.from_user(user))
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -40,9 +40,9 @@ def login(body: LoginRequest, db: Session = Depends(get_db)):
     # Same error for "no such user" and "wrong password", so emails can't be probed.
     if user is None or not verify_password(body.password, user.password_hash):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
-    return TokenResponse(access_token=create_access_token(user.id), user=user)
+    return TokenResponse(access_token=create_access_token(user.id), user=UserOut.from_user(user))
 
 
 @router.get("/me", response_model=UserOut)
 def me(user: User = Depends(get_current_user)):
-    return user
+    return UserOut.from_user(user)
