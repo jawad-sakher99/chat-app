@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api'
 import Avatar, { displayName } from '../components/Avatar'
 
@@ -11,6 +11,21 @@ export default function Search() {
   const [found, setFound] = useState([])
   const [fetchStatus, setFetchStatus] = useState('loading') // loading | done | error
   const [error, setError] = useState('')
+  const [opening, setOpening] = useState(null) // id of the user whose chat is opening
+  const navigate = useNavigate()
+
+  // Tap a person: get (or create) the 1-to-1 chat with them, then open it.
+  async function openChat(other) {
+    setOpening(other.id)
+    try {
+      const chat = await api('/chats/direct', { method: 'POST', body: { user_id: other.id } })
+      navigate(`/chats/${chat.id}`)
+    } catch (err) {
+      setError(err.message)
+      setFetchStatus('error')
+      setOpening(null)
+    }
+  }
 
   const term = query.trim().replace(/^@/, '')
   // With an empty box we show the hint, whatever an earlier search left behind.
@@ -75,15 +90,21 @@ export default function Search() {
         {results.length > 0 && (
           <ul className="user-list">
             {results.map((u) => (
-              <li key={u.id} className="user-row">
-                <Avatar user={u} size={48} />
-                <div className="user-row-text">
-                  <span className="user-row-name">{displayName(u)}</span>
-                  <span className="user-row-sub">
-                    @{u.username}
-                    {u.bio && <> · {u.bio}</>}
-                  </span>
-                </div>
+              <li key={u.id}>
+                <button
+                  type="button"
+                  className="user-row"
+                  onClick={() => openChat(u)}
+                  disabled={opening !== null}
+                >
+                  <Avatar user={u} size={48} />
+                  <div className="user-row-text">
+                    <span className="user-row-name">{displayName(u)}</span>
+                    <span className="user-row-sub">
+                      {opening === u.id ? 'Opening chat…' : <>@{u.username}{u.bio && <> · {u.bio}</>}</>}
+                    </span>
+                  </div>
+                </button>
               </li>
             ))}
           </ul>
