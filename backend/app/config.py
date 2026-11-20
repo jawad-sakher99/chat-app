@@ -20,5 +20,18 @@ class Settings(BaseSettings):
     s3_secret_access_key: str
     s3_url_expire_seconds: int = 60 * 60  # how long a download link stays valid
 
+    # Web Push (VAPID). Optional: if the keys are empty, push notifications are disabled.
+    # Generate with: python scripts/generate_vapid_keys.py
+    vapid_public_key: str = ""
+    vapid_private_key: str = ""
+    vapid_subject: str = "mailto:admin@example.com"  # contact for push services
+    # Push subscription URLs must be on one of these hosts (or a subdomain), over https.
+    push_allowed_hosts: list[str] = [
+        "fcm.googleapis.com",  # Chrome, Edge (Android), Brave…
+        "push.services.mozilla.com",  # Firefox
+        "push.apple.com",  # Safari / iPhone
+        "notify.windows.com",  # Edge (Windows)
+    ]
+
 
 settings = Settings()
