@@ -76,6 +76,8 @@ class Message(Base):
     media_key: Mapped[str | None] = mapped_column(String(255))
     media_width: Mapped[int | None] = mapped_column(Integer)
     media_height: Mapped[int | None] = mapped_column(Integer)
+    media_type: Mapped[str | None] = mapped_column(String(50))  # e.g. "audio/webm"
+    media_duration_ms: Mapped[int | None] = mapped_column(Integer)  # voice notes
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Soft delete: the row stays (ids, order, replies keep working) but the content is wiped.
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
