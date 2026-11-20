@@ -12,10 +12,12 @@ from app.schemas import (
     DirectChatCreate,
     GroupCreate,
     GroupRename,
+    MarkRead,
     MembersAdd,
     MessageCreate,
     MessageOut,
     PublicUserOut,
+    ReadState,
 )
 
 router = APIRouter(prefix="/chats", tags=["chats"])
@@ -64,22 +66,43 @@ def last_message_of(db: Session, chat_id: int) -> Message | None:
 def build_chat_outs(
     db: Session, chats: list[Chat], me: User, last_messages: dict[int, Message]
 ) -> list[ChatOut]:
-    """Attach the members of every chat with a single query (no query per chat)."""
+    """Attach members, read positions and my unread count to every chat.
+
+    Two queries in total, however many chats there are (no query per chat).
+    """
     chat_ids = [c.id for c in chats]
-    members: dict[int, list[User]] = {cid: [] for cid in chat_ids}
+    members: dict[int, list[tuple[ChatMember, User]]] = {cid: [] for cid in chat_ids}
+    unread: dict[int, int] = {}
     if chat_ids:
         rows = db.execute(
-            select(ChatMember.chat_id, User)
+            select(ChatMember, User)
             .join(User, User.id == ChatMember.user_id)
             .where(ChatMember.chat_id.in_(chat_ids))
             .order_by(ChatMember.joined_at, User.id)
         )
-        for chat_id, user in rows:
-            members[chat_id].append(user)
+        for cm, user in rows:
+            members[cm.chat_id].append((cm, user))
+        # Unread = messages from others, newer than my read position (system events don't count).
+        unread = dict(
+            db.execute(
+                select(Message.chat_id, func.count())
+                .join(
+                    ChatMember,
+                    (ChatMember.chat_id == Message.chat_id) & (ChatMember.user_id == me.id),
+                )
+                .where(
+                    Message.chat_id.in_(chat_ids),
+                    Message.sender_id != me.id,
+                    Message.kind != "system",
+                    Message.id > func.coalesce(ChatMember.last_read_message_id, 0),
+                )
+                .group_by(Message.chat_id)
+            ).all()
+        )
 
     outs = []
     for c in chats:
-        member_outs = [PublicUserOut.from_user(u) for u in members[c.id]]
+        member_outs = [PublicUserOut.from_user(u) for _, u in members[c.id]]
         other = next((m for m in member_outs if m.id != me.id), None)
         last = last_messages.get(c.id)
         outs.append(
@@ -90,6 +113,11 @@ def build_chat_outs(
                 other_user=None if c.is_group else other,
                 members=member_outs,
                 last_message=MessageOut.model_validate(last) if last else None,
+                unread_count=unread.get(c.id, 0),
+                read_state=[
+                    ReadState(user_id=cm.user_id, last_read_message_id=cm.last_read_message_id)
+                    for cm, _ in members[c.id]
+                ],
             )
         )
     return outs
@@ -197,7 +225,10 @@ def add_members(
     current = set(db.scalars(select(ChatMember.user_id).where(ChatMember.chat_id == chat.id)))
     new = [u for u in load_users(db, body.user_ids) if u.id not in current]
     if new:
-        db.add_all([ChatMember(chat_id=chat.id, user_id=u.id) for u in new])
+        latest = db.scalar(select(func.max(Message.id)).where(Message.chat_id == chat.id))
+        db.add_all(
+            [ChatMember(chat_id=chat.id, user_id=u.id, last_read_message_id=latest) for u in new]
+        )
         names = ", ".join(name_of(u) for u in new)
         event = add_system_message(db, chat.id, me, f"{name_of(me)} added {names}")
         db.commit()
@@ -225,6 +256,29 @@ def leave_group(chat_id: int, me: User = Depends(get_current_user), db: Session 
     if event is not None:
         broadcast_message(db, event)
     publish([me.id], {"type": "chat.removed", "chat_id": chat_id})  # my other devices
+
+
+@router.post("/{chat_id}/read")
+def mark_read(
+    chat_id: int,
+    body: MarkRead,
+    me: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Move my read position forward to `message_id` (never backwards) and tell the others."""
+    member = db.get(ChatMember, (chat_id, me.id))
+    if member is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Chat not found")
+    latest = db.scalar(select(func.max(Message.id)).where(Message.chat_id == chat_id)) or 0
+    target = min(body.message_id, latest)  # can't read messages that don't exist
+    if target > (member.last_read_message_id or 0):
+        member.last_read_message_id = target
+        db.commit()
+        publish(
+            member_ids(db, chat_id),
+            {"type": "read", "chat_id": chat_id, "user_id": me.id, "message_id": target},
+        )
+    return {"last_read_message_id": member.last_read_message_id}
 
 
 @router.get("", response_model=list[ChatOut])

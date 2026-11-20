@@ -131,6 +131,15 @@ class MembersAdd(BaseModel):
     user_ids: list[int] = Field(min_length=1, max_length=50)
 
 
+class ReadState(BaseModel):
+    user_id: int
+    last_read_message_id: int | None  # read everything up to this id
+
+
+class MarkRead(BaseModel):
+    message_id: int
+
+
 class ChatOut(BaseModel):
     id: int
     is_group: bool
@@ -138,3 +147,5 @@ class ChatOut(BaseModel):
     other_user: PublicUserOut | None  # 1-to-1 chats: the person you're talking to
     members: list[PublicUserOut]  # everyone in the chat, including me
     last_message: MessageOut | None
+    unread_count: int  # messages from others I haven't read yet
+    read_state: list[ReadState]  # each member's read position (for ✓✓ ticks)
