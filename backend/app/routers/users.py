@@ -1,12 +1,20 @@
-from fastapi import APIRouter, Depends
+import logging
+import uuid
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
 
+from app import storage
 from app.database import get_db
 from app.deps import get_current_user
+from app.images import InvalidImage, make_avatar
 from app.models import User
 from app.schemas import ProfileUpdate, UserOut
 
 router = APIRouter(prefix="/users", tags=["users"])
+log = logging.getLogger(__name__)
+
+MAX_AVATAR_BYTES = 5 * 1024 * 1024  # 5 MB upload limit
 
 
 @router.get("/me", response_model=UserOut)
@@ -24,4 +32,46 @@ def update_my_profile(
     for field, value in body.model_dump(exclude_unset=True).items():
         setattr(user, field, value)
     db.commit()
+    return UserOut.from_user(user)
+
+
+def _delete_quietly(key: str | None) -> None:
+    """Remove an old file; a failure here shouldn't fail the request."""
+    if not key:
+        return
+    try:
+        storage.delete_object(key)
+    except Exception:
+        log.warning("Could not delete old avatar %s", key, exc_info=True)
+
+
+@router.put("/me/avatar", response_model=UserOut)
+def upload_avatar(
+    file: UploadFile = File(...),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    data = file.file.read(MAX_AVATAR_BYTES + 1)
+    if len(data) > MAX_AVATAR_BYTES:
+        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "Image must be 5 MB or smaller")
+    try:
+        avatar = make_avatar(data)
+    except InvalidImage as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e))
+
+    # A new random key per upload: old links stop working and caches never show a stale image.
+    new_key = f"avatars/{user.id}/{uuid.uuid4().hex}.webp"
+    storage.upload_bytes(new_key, avatar, "image/webp")
+
+    old_key, user.avatar_key = user.avatar_key, new_key
+    db.commit()
+    _delete_quietly(old_key)
+    return UserOut.from_user(user)
+
+
+@router.delete("/me/avatar", response_model=UserOut)
+def remove_avatar(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    old_key, user.avatar_key = user.avatar_key, None
+    db.commit()
+    _delete_quietly(old_key)
     return UserOut.from_user(user)
