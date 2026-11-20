@@ -204,3 +204,139 @@ button {
   text-align: center;
   color: var(--text-muted);
 }
+
+/* Avatar */
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--border);
+}
+.avatar-fallback {
+  color: #fff;
+  font-weight: 600;
+  user-select: none;
+}
+
+/* Top bar: me (avatar + name) links to the profile */
+.topbar-me {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text);
+  text-decoration: none;
+  border-radius: 8px;
+  padding: 4px 8px 4px 4px;
+  margin-left: -4px;
+}
+.topbar-me:hover {
+  background: var(--border);
+}
+
+/* Profile screen */
+.profile-screen {
+  min-height: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  background: var(--panel);
+}
+.profile-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+  background: var(--header);
+}
+.profile-header h1 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+.back-btn {
+  color: var(--text);
+  text-decoration: none;
+  font-size: 1.4rem;
+}
+.profile-body {
+  padding: 24px 16px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.profile-avatar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.avatar-picker {
+  position: relative;
+  border: 0;
+  padding: 0;
+  background: none;
+  border-radius: 50%;
+  overflow: hidden;
+  line-height: 0;
+}
+.avatar-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.45);
+  color: #fff;
+  font-size: 0.875rem;
+  line-height: 1.2;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.avatar-picker:hover .avatar-overlay,
+.avatar-picker:focus-visible .avatar-overlay,
+.avatar-picker:disabled .avatar-overlay {
+  opacity: 1;
+}
+.profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.profile-form label,
+.profile-readonly {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.field-label {
+  font-size: 0.8rem;
+  color: var(--accent);
+}
+.profile-form input {
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid var(--border);
+  padding: 6px 0;
+  outline: none;
+}
+.profile-form input:focus {
+  border-bottom-color: var(--accent);
+}
+.profile-form small {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+.profile-readonly span:last-child {
+  color: var(--text-muted);
+}
+.form-ok {
+  margin: 0;
+  color: var(--accent);
+  font-size: 0.875rem;
+}
+.text-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
