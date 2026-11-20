@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { messagePreview } from '../chats'
 import { timeOf } from '../time'
 import { colorFor } from './Avatar'
+import VoicePlayer from './VoicePlayer'
 
 export const REACTIONS = ['❤️', '😂', '👍', '😮', '😢', '🙏'] // must match the backend
 
@@ -135,6 +136,13 @@ export default function MessageBubble({
               onError={() => onMediaError(m.id)}
             />
           </button>
+        )}
+        {m.kind === 'voice' && m.media_url && !deleted && (
+          <VoicePlayer
+            src={m.media_url}
+            durationMs={m.media_duration_ms}
+            onError={() => onMediaError(m.id)}
+          />
         )}
         {deleted ? (
           <span className="bubble-text deleted-text">

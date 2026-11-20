@@ -3,6 +3,7 @@ import { api } from './api'
 import { useAuth } from './auth'
 import { displayName } from './components/Avatar'
 import { useRealtimeEvents } from './realtime'
+import { formatDuration } from './useVoiceRecorder'
 
 const ChatsContext = createContext(null)
 const TYPING_SHOWN_MS = 5000 // hide "typing…" if no new typing event arrives
@@ -120,6 +121,9 @@ export function typingLabel(chat, typing, myId) {
 export function messagePreview(m) {
   if (!m) return ''
   if (m.kind === 'image') return m.text ? `📷 ${m.text}` : '📷 Photo'
+  if (m.kind === 'voice') {
+    return m.media_duration_ms ? `🎤 Voice message (${formatDuration(m.media_duration_ms)})` : '🎤 Voice message'
+  }
   return m.text
 }
 

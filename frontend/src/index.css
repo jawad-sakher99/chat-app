@@ -1160,3 +1160,55 @@ a.chat-row.active {
   right: 12px;
   color: #fff;
 }
+
+/* Voice notes */
+.voice-player {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(260px, 60vw);
+  padding: 2px 0;
+}
+.voice-play {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 0.85rem;
+}
+.voice-player input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+.voice-time {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.composer.recording {
+  align-items: center;
+}
+.rec-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--danger);
+  animation: pulse 1s ease-in-out infinite alternate;
+}
+@keyframes pulse {
+  to {
+    opacity: 0.3;
+  }
+}
+.rec-time {
+  font-variant-numeric: tabular-nums;
+}
+.rec-hint {
+  flex: 1;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}

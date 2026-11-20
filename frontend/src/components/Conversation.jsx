@@ -8,6 +8,7 @@ import { dayKey, dayLabel } from '../time'
 import Avatar, { colorFor, displayName } from './Avatar'
 import ForwardDialog from './ForwardDialog'
 import ImageViewer from './ImageViewer'
+import { formatDuration, useVoiceRecorder } from '../useVoiceRecorder'
 import MessageBubble from './MessageBubble'
 
 const PAGE_SIZE = 50 // must match the backend default
@@ -47,6 +48,7 @@ export default function Conversation({ chatId }) {
   const [viewing, setViewing] = useState(null) // { src, alt } open in the image viewer
   const refreshedFor = useRef(new Set()) // message ids whose expired links we've refreshed
   const fileInput = useRef(null)
+  const voice = useVoiceRecorder()
 
   const scroller = useRef(null)
   const input = useRef(null)
@@ -309,6 +311,37 @@ export default function Conversation({ chatId }) {
     refreshChat()
   }
 
+  async function startRecording() {
+    setError('')
+    try {
+      await voice.start()
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  async function sendVoice() {
+    const result = await voice.stop()
+    if (!result || result.durationMs < 500) return // ignore accidental taps
+    const ext = result.mimeType.includes('mp4') ? 'm4a' : result.mimeType.includes('ogg') ? 'ogg' : 'webm'
+    const form = new FormData()
+    form.append('file', result.blob, `voice.${ext}`)
+    form.append('duration_ms', Math.max(1, Math.round(result.durationMs)))
+    if (replyTo) form.append('reply_to_id', replyTo.id)
+    setSending(true)
+    try {
+      const message = await api(`/chats/${chatId}/messages/voice`, { method: 'POST', body: form })
+      setReplyTo(null)
+      stickToBottom.current = true
+      setMessages((prev) => mergeById(prev, [message]))
+      setError('')
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSending(false)
+    }
+  }
+
   function cancelCompose() {
     if (editing) setText('')
     setEditing(null)
@@ -495,55 +528,85 @@ export default function Conversation({ chatId }) {
           </button>
         </div>
       )}
-      <form
-        className="composer"
-        onSubmit={(e) => {
-          e.preventDefault()
-          send()
-        }}
-      >
-        <button
-          type="button"
-          className="icon-btn attach-btn"
-          onClick={() => fileInput.current.click()}
-          disabled={Boolean(editing)}
-          aria-label="Attach photo"
-          title="Attach photo"
-        >
-          📎
-        </button>
-        <input
-          ref={fileInput}
-          type="file"
-          accept="image/jpeg,image/png,image/webp,image/gif"
-          hidden
-          onChange={(e) => {
-            pickPhoto(e.target.files?.[0])
-            e.target.value = ''
+      {voice.recording ? (
+        <div className="composer recording">
+          <button type="button" className="icon-btn" onClick={voice.cancel} aria-label="Cancel recording">
+            ✕
+          </button>
+          <span className="rec-dot" aria-hidden="true" />
+          <span className="rec-time" role="timer">
+            {formatDuration(voice.elapsedMs)}
+          </span>
+          <span className="rec-hint">Recording…</span>
+          <button type="button" className="send-btn" onClick={sendVoice} aria-label="Send voice message">
+            ➤
+          </button>
+        </div>
+      ) : (
+        <form
+          className="composer"
+          onSubmit={(e) => {
+            e.preventDefault()
+            send()
           }}
-        />
-        <textarea
-          ref={input}
-          value={text}
-          onChange={onTextChange}
-          onKeyDown={onKeyDown}
-          onPaste={onPaste}
-          placeholder={photo ? 'Add a caption…' : 'Type a message'}
-          aria-label="Message"
-          rows={Math.min(5, text.split('\n').length)}
-          maxLength={4000}
-          autoFocus
-        />
-        <button
-          type="submit"
-          className="send-btn"
-          disabled={(!text.trim() && !photo) || sending}
-          aria-label={editing ? 'Save edit' : 'Send'}
-          title={editing ? 'Save edit' : 'Send'}
         >
-          {editing ? '✓' : '➤'}
-        </button>
-      </form>
+          <button
+            type="button"
+            className="icon-btn attach-btn"
+            onClick={() => fileInput.current.click()}
+            disabled={Boolean(editing)}
+            aria-label="Attach photo"
+            title="Attach photo"
+          >
+            📎
+          </button>
+          <input
+            ref={fileInput}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            hidden
+            onChange={(e) => {
+              pickPhoto(e.target.files?.[0])
+              e.target.value = ''
+            }}
+          />
+          <textarea
+            ref={input}
+            value={text}
+            onChange={onTextChange}
+            onKeyDown={onKeyDown}
+            onPaste={onPaste}
+            placeholder={photo ? 'Add a caption…' : 'Type a message'}
+            aria-label="Message"
+            rows={Math.min(5, text.split('\n').length)}
+            maxLength={4000}
+            autoFocus
+          />
+          {!text.trim() && !photo && !editing ? (
+            // Empty box: the send button becomes a microphone, like WhatsApp.
+            <button
+              type="button"
+              className="send-btn"
+              onClick={startRecording}
+              disabled={sending}
+              aria-label="Record voice message"
+              title="Record voice message"
+            >
+              🎤
+            </button>
+          ) : (
+            <button
+              type="submit"
+              className="send-btn"
+              disabled={(!text.trim() && !photo) || sending}
+              aria-label={editing ? 'Save edit' : 'Send'}
+              title={editing ? 'Save edit' : 'Send'}
+            >
+              {editing ? '✓' : '➤'}
+            </button>
+          )}
+        </form>
+      )}
 
       {viewing && (
         <ImageViewer src={viewing.src} alt={viewing.alt} onClose={() => setViewing(null)} />
