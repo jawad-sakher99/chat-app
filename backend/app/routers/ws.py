@@ -2,10 +2,11 @@ import asyncio
 import json
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 
 from app.database import SessionLocal
-from app.models import User
+from app.models import ChatMember, User
 from app.realtime import manager
 from app.security import decode_access_token
 
@@ -18,6 +19,25 @@ CLOSE_UNAUTHORIZED = 4401  # custom close code: the client should log in again
 def _load_user(user_id: int) -> User | None:
     with SessionLocal() as db:
         return db.get(User, user_id)
+
+
+def _members_if_member(chat_id: int, user_id: int) -> list[int] | None:
+    """All member ids of the chat, or None if user_id isn't one of them."""
+    with SessionLocal() as db:
+        members = list(db.scalars(select(ChatMember.user_id).where(ChatMember.chat_id == chat_id)))
+    return members if user_id in members else None
+
+
+async def _relay_typing(user: User, msg: dict) -> None:
+    """Forward "I'm typing in chat X" to the other members. Never stored."""
+    chat_id = msg.get("chat_id")
+    if not isinstance(chat_id, int):
+        return
+    members = await run_in_threadpool(_members_if_member, chat_id, user.id)
+    if members is None:  # not a member: ignore silently
+        return
+    others = [m for m in members if m != user.id]
+    await manager.send_to_users(others, {"type": "typing", "chat_id": chat_id, "user_id": user.id})
 
 
 async def _authenticate(ws: WebSocket) -> User | None:
@@ -51,9 +71,12 @@ async def websocket_endpoint(ws: WebSocket):
         await ws.send_json({"type": "ready", "user_id": user.id})
         while True:
             msg = await ws.receive_json()
-            if isinstance(msg, dict) and msg.get("type") == "ping":
+            if not isinstance(msg, dict):
+                continue
+            if msg.get("type") == "ping":
                 await ws.send_json({"type": "pong"})
-            # Client → server events (typing, ...) are added in later features.
+            elif msg.get("type") == "typing":
+                await _relay_typing(user, msg)
     except (WebSocketDisconnect, ValueError):
         pass
     finally:
