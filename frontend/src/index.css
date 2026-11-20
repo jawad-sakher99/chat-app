@@ -778,3 +778,10 @@ a.chat-row.active {
   color: #111b21;
   font-size: 0.85rem;
 }
+
+/* Typing indicator (chat list row + conversation header) */
+.typing-text,
+.conversation-title .typing-text {
+  color: var(--accent);
+  font-style: italic;
+}

@@ -2,12 +2,13 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } f
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api'
 import { useAuth } from '../auth'
-import { chatAvatarUser, chatTitle, useChats } from '../chats'
-import { useRealtimeEvents } from '../realtime'
+import { chatAvatarUser, chatTitle, typingLabel, useChats } from '../chats'
+import { useRealtime, useRealtimeEvents } from '../realtime'
 import { dayKey, dayLabel, timeOf } from '../time'
 import Avatar, { colorFor, displayName } from './Avatar'
 
 const PAGE_SIZE = 50 // must match the backend default
+const TYPING_SEND_EVERY_MS = 2500 // throttle: at most one typing event per 2.5 s
 
 // Combine two message lists, dropping duplicates, ordered by id (= send order).
 function mergeById(a, b) {
@@ -17,7 +18,9 @@ function mergeById(a, b) {
 
 export default function Conversation({ chatId }) {
   const { user } = useAuth()
-  const { reload: reloadChats } = useChats()
+  const { reload: reloadChats, typing } = useChats()
+  const { send: sendEvent } = useRealtime()
+  const lastTypingSent = useRef(0)
   const navigate = useNavigate()
 
   const [chat, setChat] = useState(null)
@@ -128,6 +131,15 @@ export default function Conversation({ chatId }) {
     }
   }
 
+  function onTextChange(e) {
+    setText(e.target.value)
+    const now = Date.now()
+    if (e.target.value.trim() && now - lastTypingSent.current > TYPING_SEND_EVERY_MS) {
+      lastTypingSent.current = now
+      sendEvent({ type: 'typing', chat_id: chatId })
+    }
+  }
+
   function onKeyDown(e) {
     // Enter sends, Shift+Enter makes a new line (isComposing: don't send mid-IME input).
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -146,6 +158,7 @@ export default function Conversation({ chatId }) {
 
   const other = chat.other_user
   const membersById = Object.fromEntries(chat.members.map((m) => [m.id, m]))
+  const typingNow = typingLabel(chat, typing, user.id)
   const subtitle = chat.is_group
     ? chat.members.map((m) => (m.id === user.id ? 'You' : displayName(m))).join(', ')
     : other && `@${other.username}`
@@ -161,7 +174,7 @@ export default function Conversation({ chatId }) {
             <Avatar user={chatAvatarUser(chat)} size={40} />
             <div className="conversation-title">
               <strong>{chatTitle(chat)}</strong>
-              <span>{subtitle}</span>
+              {typingNow ? <span className="typing-text">{typingNow}</span> : <span>{subtitle}</span>}
             </div>
           </Link>
         ) : (
@@ -169,7 +182,11 @@ export default function Conversation({ chatId }) {
             <Avatar user={chatAvatarUser(chat)} size={40} />
             <div className="conversation-title">
               <strong>{chatTitle(chat)}</strong>
-              {subtitle && <span>{subtitle}</span>}
+              {typingNow ? (
+                <span className="typing-text">{typingNow}</span>
+              ) : (
+                subtitle && <span>{subtitle}</span>
+              )}
             </div>
           </div>
         )}
@@ -234,7 +251,7 @@ export default function Conversation({ chatId }) {
         <textarea
           ref={input}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={onTextChange}
           onKeyDown={onKeyDown}
           placeholder="Type a message"
           aria-label="Message"

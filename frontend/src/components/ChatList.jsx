@@ -1,6 +1,6 @@
 import { Link, NavLink } from 'react-router-dom'
 import { useAuth } from '../auth'
-import { chatAvatarUser, chatTitle, useChats } from '../chats'
+import { chatAvatarUser, chatTitle, typingLabel, useChats } from '../chats'
 import { useRealtime } from '../realtime'
 import { listTime } from '../time'
 import Avatar, { displayName } from './Avatar'
@@ -9,7 +9,7 @@ import ThemeToggle from './ThemeToggle'
 // Left panel: my profile button, actions, and all my chats (latest activity first).
 export default function ChatList() {
   const { user, logout } = useAuth()
-  const { chats, error } = useChats()
+  const { chats, error, typing } = useChats()
   const { status } = useRealtime()
 
   return (
@@ -54,6 +54,7 @@ export default function ChatList() {
             else if (last?.kind === 'text' && chat.is_group && sender) {
               prefix = `${displayName(sender)}: `
             }
+            const typingNow = typingLabel(chat, typing, user.id)
             return (
               <li key={chat.id}>
                 <NavLink to={`/chats/${chat.id}`} className="user-row chat-row">
@@ -63,10 +64,14 @@ export default function ChatList() {
                       <span className="user-row-name">{chatTitle(chat)}</span>
                       {last && <span className="chat-row-time">{listTime(last.created_at)}</span>}
                     </div>
-                    <span className="user-row-sub">
-                      {prefix}
-                      {last?.text}
-                    </span>
+                    {typingNow ? (
+                      <span className="user-row-sub typing-text">{typingNow}</span>
+                    ) : (
+                      <span className="user-row-sub">
+                        {prefix}
+                        {last?.text}
+                      </span>
+                    )}
                   </div>
                 </NavLink>
               </li>

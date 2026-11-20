@@ -4,12 +4,23 @@ import { displayName } from './components/Avatar'
 import { useRealtimeEvents } from './realtime'
 
 const ChatsContext = createContext(null)
+const TYPING_SHOWN_MS = 5000 // hide "typing…" if no new typing event arrives
 
 // Holds the chat list so the sidebar and the open conversation share it:
 // after sending a message, the conversation calls reload() and the list re-sorts.
 export function ChatsProvider({ children }) {
   const [chats, setChats] = useState(null) // null = still loading
   const [error, setError] = useState('')
+  // Who is typing where: { [chatId]: { [userId]: expiresAt } }. Never stored on the server.
+  const [typing, setTyping] = useState({})
+
+  const stopTyping = useCallback((chatId, userId) => {
+    setTyping((prev) => {
+      if (!prev[chatId]?.[userId]) return prev
+      const { [userId]: _, ...rest } = prev[chatId]
+      return { ...prev, [chatId]: rest }
+    })
+  }, [])
 
   const reload = useCallback(async () => {
     try {
@@ -38,8 +49,20 @@ export function ChatsProvider({ children }) {
 
   // Live updates from the server.
   useRealtimeEvents((event) => {
-    if (event.type === 'message.new') {
+    if (event.type === 'typing') {
+      const { chat_id: chatId, user_id: userId } = event
+      const expiresAt = Date.now() + TYPING_SHOWN_MS
+      setTyping((prev) => ({ ...prev, [chatId]: { ...prev[chatId], [userId]: expiresAt } }))
+      setTimeout(() => {
+        setTyping((prev) => {
+          if (prev[chatId]?.[userId] !== expiresAt) return prev // refreshed by a newer event
+          const { [userId]: _, ...rest } = prev[chatId]
+          return { ...prev, [chatId]: rest }
+        })
+      }, TYPING_SHOWN_MS)
+    } else if (event.type === 'message.new') {
       const msg = event.message
+      stopTyping(msg.chat_id, msg.sender_id) // their message arrived: they stopped typing
       const known = chatsRef.current?.some((c) => c.id === msg.chat_id)
       if (!known || msg.kind === 'system') {
         reload() // new chat, or members/name changed: fetch the fresh list
@@ -58,11 +81,27 @@ export function ChatsProvider({ children }) {
   })
 
   return (
-    <ChatsContext.Provider value={{ chats, error, reload }}>{children}</ChatsContext.Provider>
+    <ChatsContext.Provider value={{ chats, error, reload, typing }}>
+      {children}
+    </ChatsContext.Provider>
   )
 }
 
 export const useChats = () => useContext(ChatsContext)
+
+// "typing…" / "Ben is typing…" / "Ben and Cat are typing…" for a chat, or null.
+export function typingLabel(chat, typing, myId) {
+  const ids = Object.keys(typing[chat.id] ?? {})
+    .map(Number)
+    .filter((id) => id !== myId)
+  if (!ids.length) return null
+  if (!chat.is_group) return 'typing…'
+  const names = ids.map((id) => {
+    const m = chat.members.find((x) => x.id === id)
+    return m ? displayName(m) : 'Someone'
+  })
+  return names.length === 1 ? `${names[0]} is typing…` : `${names.join(' and ')} are typing…`
+}
 
 // Title and avatar "user" for a chat (1-to-1: the other person; groups later).
 export const chatTitle = (chat) =>
