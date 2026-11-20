@@ -1039,3 +1039,56 @@ a.chat-row.active {
 .editing-bar .quote-name {
   color: var(--accent);
 }
+
+/* Reactions */
+.react-bar {
+  display: flex;
+  gap: 2px;
+  padding: 2px 8px 6px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+}
+.menu .react-bar button {
+  padding: 4px;
+  font-size: 1.25rem;
+  line-height: 1;
+  border-radius: 50%;
+}
+.menu .react-bar button.picked {
+  background: var(--border);
+}
+.reactions {
+  position: absolute;
+  bottom: -14px;
+  right: 8px;
+  display: flex;
+  gap: 2px;
+}
+.theirs .reactions {
+  right: auto;
+  left: 8px;
+}
+.reaction-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 6px;
+  border: 1px solid var(--bg);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  line-height: 1.4;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.15);
+}
+.reaction-chip.mine {
+  background: var(--header);
+  border-color: var(--accent);
+}
+.reaction-chip span {
+  font-size: 0.72rem;
+}
+/* Make room below bubbles that have reactions. */
+.bubble-row:has(.reactions) {
+  margin-bottom: 14px;
+}

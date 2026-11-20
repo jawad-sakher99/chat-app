@@ -240,6 +240,20 @@ export default function Conversation({ chatId }) {
     setTimeout(() => setHighlightId((h) => (h === id ? null : h)), 1500)
   }
 
+  // Tap an emoji: set it, or remove it if it's already my reaction.
+  async function react(m, emoji) {
+    const mine = (m.reactions ?? []).find((r) => r.user_ids.includes(user.id))?.emoji
+    try {
+      const updated = await api(`/chats/${chatId}/messages/${m.id}/reaction`, {
+        method: mine === emoji ? 'DELETE' : 'PUT',
+        body: mine === emoji ? undefined : { emoji },
+      })
+      setMessages((prev) => mergeById(prev, [updated]))
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
   function cancelCompose() {
     if (editing) setText('')
     setEditing(null)
@@ -375,6 +389,8 @@ export default function Conversation({ chatId }) {
                   onAction={onAction}
                   onJumpTo={jumpTo}
                   nameOf={nameOf}
+                  myId={user.id}
+                  onReact={react}
                 />
               )}
             </Fragment>

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { timeOf } from '../time'
 import { colorFor } from './Avatar'
 
+export const REACTIONS = ['❤️', '😂', '👍', '😮', '😢', '🙏'] // must match the backend
+
 // One chat bubble with its ⌄ action menu.
 //   actions: [{ id, label }] shown in the menu; onAction(id, message) runs one
 //   nameOf(userId): display name for quotes ("You" for me)
@@ -15,9 +17,13 @@ export default function MessageBubble({
   onAction,
   onJumpTo,
   nameOf,
+  myId,
+  onReact, // onReact(message, emoji): toggles my reaction
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const deleted = Boolean(m.deleted_at)
+  const reactions = m.reactions ?? []
+  const myReaction = reactions.find((r) => r.user_ids.includes(myId))?.emoji
   const menuRef = useRef(null)
 
   // Close the menu on outside click or Escape.
@@ -50,6 +56,23 @@ export default function MessageBubble({
             </button>
             {menuOpen && (
               <div className={`menu ${mine ? 'menu-left' : 'menu-right'}`} role="menu">
+                <div className="react-bar" role="group" aria-label="React">
+                  {REACTIONS.map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      className={emoji === myReaction ? 'picked' : ''}
+                      aria-label={`React ${emoji}`}
+                      aria-pressed={emoji === myReaction}
+                      onClick={() => {
+                        setMenuOpen(false)
+                        onReact(m, emoji)
+                      }}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
                 {actions.map((a) => (
                   <button
                     key={a.id}
@@ -111,6 +134,23 @@ export default function MessageBubble({
             </span>
           )}
         </span>
+        {reactions.length > 0 && !deleted && (
+          <div className="reactions">
+            {reactions.map((r) => (
+              <button
+                key={r.emoji}
+                type="button"
+                className={`reaction-chip ${r.user_ids.includes(myId) ? 'mine' : ''}`}
+                title={r.user_ids.map(nameOf).join(', ')}
+                aria-label={`${r.emoji} from ${r.user_ids.map(nameOf).join(', ')}`}
+                onClick={() => onReact(m, r.emoji)}
+              >
+                {r.emoji}
+                {r.user_ids.length > 1 && <span>{r.user_ids.length}</span>}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )
