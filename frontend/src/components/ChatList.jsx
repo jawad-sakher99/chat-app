@@ -1,6 +1,8 @@
+import { useEffect, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { chatAvatarUser, chatTitle, messagePreview, typingLabel, useChats } from '../chats'
+import { disablePush, enablePush, pushStatus } from '../push'
 import { useRealtime } from '../realtime'
 import { listTime } from '../time'
 import Avatar, { displayName } from './Avatar'
@@ -11,6 +13,43 @@ export default function ChatList() {
   const { user, logout } = useAuth()
   const { chats, error, typing } = useChats()
   const { status } = useRealtime()
+  const [askPush, setAskPush] = useState(false)
+
+  // One gentle prompt to turn on notifications (until enabled or dismissed).
+  useEffect(() => {
+    let dismissed = false
+    try {
+      dismissed = localStorage.getItem('push-prompt-dismissed') === '1'
+    } catch {
+      /* storage blocked */
+    }
+    if (dismissed) return
+    pushStatus().then((s) => setAskPush(s === 'off'), () => {})
+  }, [])
+
+  function dismissPush() {
+    setAskPush(false)
+    try {
+      localStorage.setItem('push-prompt-dismissed', '1')
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async function turnOnPush() {
+    try {
+      await enablePush()
+    } catch {
+      /* the Profile page shows details if it failed */
+    }
+    dismissPush()
+  }
+
+  async function onLogout() {
+    // Stop notifications on this device first (a shared phone shouldn't get my messages).
+    await disablePush().catch(() => {})
+    logout()
+  }
 
   return (
     <div className="side-screen">
@@ -24,7 +63,7 @@ export default function ChatList() {
             💬
           </Link>
           <ThemeToggle />
-          <button type="button" className="text-btn" onClick={logout}>
+          <button type="button" className="text-btn" onClick={onLogout}>
             Log out
           </button>
         </div>
@@ -34,6 +73,17 @@ export default function ChatList() {
         <p className="connection-banner" role="status">
           Connecting… new messages will appear when you're back online.
         </p>
+      )}
+      {askPush && (
+        <div className="push-banner" role="status">
+          <span>🔔 Get notified about new messages when the app is closed.</span>
+          <button type="button" className="text-btn" onClick={turnOnPush}>
+            Turn on
+          </button>
+          <button type="button" className="icon-btn" onClick={dismissPush} aria-label="Not now">
+            ✕
+          </button>
+        </div>
       )}
       {error && <p className="auth-error list-error">{error}</p>}
       {chats === null && !error && <p className="search-hint">Loading chats…</p>}

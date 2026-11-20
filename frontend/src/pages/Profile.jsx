@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import Avatar from '../components/Avatar'
+import NotificationSettings from '../components/NotificationSettings'
 
 const MAX_AVATAR_MB = 5
 
@@ -139,6 +140,8 @@ export default function Profile() {
             <span className="field-label">Email</span>
             <span>{user.email}</span>
           </div>
+
+          <NotificationSettings />
 
           {message && (
             <p className={message.type === 'error' ? 'auth-error' : 'form-ok'} role="status">

@@ -1212,3 +1212,60 @@ a.chat-row.active {
   color: var(--text-muted);
   font-size: 0.9rem;
 }
+
+/* Notifications */
+.notif-settings {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.notif-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.notif-text small {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+.notif-text .notif-error {
+  color: var(--danger);
+}
+.switch {
+  flex-shrink: 0;
+  width: 44px;
+  height: 24px;
+  padding: 2px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--border);
+  transition: background 0.15s;
+}
+.switch span {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+.switch.on {
+  background: var(--accent);
+}
+.switch.on span {
+  transform: translateX(20px);
+}
+.push-banner {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 8px 8px 16px;
+  background: var(--header);
+  border-bottom: 1px solid var(--border);
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+.push-banner span {
+  flex: 1;
+}
