@@ -1,4 +1,6 @@
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
 class SignupRequest(BaseModel):
@@ -74,3 +76,39 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UserOut
+
+
+# ---- Chats & messages ----
+
+class MessageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    chat_id: int
+    sender_id: int
+    text: str
+    created_at: datetime
+
+
+class MessageCreate(BaseModel):
+    text: str = Field(max_length=4000)
+
+    @field_validator("text")
+    @classmethod
+    def not_blank(cls, v: str) -> str:
+        v = v.strip()  # keep inner newlines, drop leading/trailing whitespace
+        if not v:
+            raise ValueError("Message can't be empty")
+        return v
+
+
+class DirectChatCreate(BaseModel):
+    user_id: int
+
+
+class ChatOut(BaseModel):
+    id: int
+    is_group: bool
+    name: str | None
+    other_user: PublicUserOut | None  # 1-to-1 chats: the person you're talking to
+    last_message: MessageOut | None
