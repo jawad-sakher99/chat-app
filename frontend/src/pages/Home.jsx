@@ -14,6 +14,9 @@ export default function Home() {
           <strong>{displayName(user)}</strong>
         </Link>
         <div className="topbar-actions">
+          <Link to="/search" className="icon-btn" title="New chat" aria-label="New chat">
+            💬
+          </Link>
           <ThemeToggle />
           <button type="button" className="text-btn" onClick={logout}>
             Log out

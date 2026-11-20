@@ -72,8 +72,8 @@ export default function Profile() {
   }
 
   return (
-    <div className="profile-screen">
-      <header className="profile-header">
+    <div className="side-screen">
+      <header className="side-header">
         <Link to="/" className="icon-btn back-btn" aria-label="Back to chats">
           ←
         </Link>
