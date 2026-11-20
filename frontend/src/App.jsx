@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth'
 import AuthPage from './pages/AuthPage'
 import Home from './pages/Home'
+import Profile from './pages/Profile'
 
 // Only logged-in users get through; others go to /login.
 function RequireAuth({ children }) {
@@ -23,6 +24,7 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<RequireAuth><Home /></RequireAuth>} />
+          <Route path="/profile" element={<RequireAuth><Profile /></RequireAuth>} />
           <Route path="/login" element={<GuestOnly><AuthPage mode="login" /></GuestOnly>} />
           <Route path="/signup" element={<GuestOnly><AuthPage mode="signup" /></GuestOnly>} />
           <Route path="*" element={<Navigate to="/" replace />} />

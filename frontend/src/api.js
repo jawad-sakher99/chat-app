@@ -29,9 +29,12 @@ function errorMessage(body, status) {
   return `Request failed (${status})`
 }
 
+// `body` can be a plain object (sent as JSON) or FormData (file uploads; the browser
+// sets the multipart Content-Type itself).
 export async function api(path, { method = 'GET', body } = {}) {
   const headers = {}
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const isForm = body instanceof FormData
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
   const token = getToken()
   if (token) headers.Authorization = `Bearer ${token}`
 
@@ -40,7 +43,7 @@ export async function api(path, { method = 'GET', body } = {}) {
     res = await fetch(API_URL + path, {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
     })
   } catch {
     throw new ApiError('Cannot reach the server. Is the backend running?', 0)
