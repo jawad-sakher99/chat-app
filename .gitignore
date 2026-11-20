@@ -20,3 +20,6 @@ dev-dist/
 
 # Personal local settings
 .claude/settings.local.json
+
+# Browser test artifacts
+.playwright-mcp/
