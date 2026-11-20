@@ -1,0 +1,64 @@
+"""Real-time delivery over WebSockets.
+
+The server keeps every open socket per user in memory. HTTP endpoints save changes to
+the database first, then call `publish()` to push an event to the people who should see it.
+One user can have several sockets (phone + laptop), so we send to all of them.
+
+Limitation (fine for one server): this map lives in one process. With several servers,
+you'd add a pub/sub layer (e.g. Redis) so every server can reach every socket.
+"""
+import asyncio
+import logging
+from collections import defaultdict
+from collections.abc import Iterable
+
+import anyio
+from fastapi import WebSocket
+
+log = logging.getLogger(__name__)
+
+
+class ConnectionManager:
+    def __init__(self) -> None:
+        self._sockets: dict[int, set[WebSocket]] = defaultdict(set)
+
+    def add(self, user_id: int, ws: WebSocket) -> None:
+        self._sockets[user_id].add(ws)
+
+    def remove(self, user_id: int, ws: WebSocket) -> None:
+        sockets = self._sockets.get(user_id)
+        if sockets:
+            sockets.discard(ws)
+            if not sockets:
+                del self._sockets[user_id]
+
+    def is_online(self, user_id: int) -> bool:
+        return bool(self._sockets.get(user_id))
+
+    async def send_to_users(self, user_ids: Iterable[int], event: dict) -> None:
+        targets = [(uid, ws) for uid in set(user_ids) for ws in list(self._sockets.get(uid, ()))]
+        if not targets:
+            return
+        results = await asyncio.gather(
+            *(ws.send_json(event) for _, ws in targets), return_exceptions=True
+        )
+        for (uid, ws), result in zip(targets, results):
+            if isinstance(result, Exception):  # socket died mid-send: forget it
+                self.remove(uid, ws)
+
+
+manager = ConnectionManager()
+
+
+def publish(user_ids: Iterable[int], event: dict) -> None:
+    """Push an event from normal (sync) endpoint code.
+
+    FastAPI runs `def` endpoints in a worker thread; `anyio.from_thread.run` hands the
+    async send back to the event loop and waits for it. Delivery problems are logged,
+    never raised: the change is already saved, and clients re-sync when they reconnect.
+    """
+    user_ids = list(user_ids)
+    try:
+        anyio.from_thread.run(manager.send_to_users, user_ids, event)
+    except Exception:
+        log.warning("Real-time publish failed for %s", event.get("type"), exc_info=True)
