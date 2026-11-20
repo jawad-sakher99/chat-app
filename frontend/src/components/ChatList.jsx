@@ -1,6 +1,6 @@
 import { Link, NavLink } from 'react-router-dom'
 import { useAuth } from '../auth'
-import { chatAvatarUser, chatTitle, typingLabel, useChats } from '../chats'
+import { chatAvatarUser, chatTitle, messagePreview, typingLabel, useChats } from '../chats'
 import { useRealtime } from '../realtime'
 import { listTime } from '../time'
 import Avatar, { displayName } from './Avatar'
@@ -51,8 +51,8 @@ export default function ChatList() {
             const sender = chat.members.find((m) => m.id === last?.sender_id)
             let prefix = ''
             if (last?.deleted_at) prefix = ''
-            else if (last?.kind === 'text' && mine) prefix = 'You: '
-            else if (last?.kind === 'text' && chat.is_group && sender) {
+            else if (last?.kind !== 'system' && mine) prefix = 'You: '
+            else if (last?.kind !== 'system' && chat.is_group && sender) {
               prefix = `${displayName(sender)}: `
             }
             const typingNow = typingLabel(chat, typing, user.id)
@@ -78,7 +78,7 @@ export default function ChatList() {
                           {last?.deleted_at ? (
                             <i>🚫 {mine ? 'You deleted this message' : 'This message was deleted'}</i>
                           ) : (
-                            last?.text
+                            messagePreview(last)
                           )}
                         </span>
                       )}

@@ -2,15 +2,17 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } f
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api'
 import { useAuth } from '../auth'
-import { chatAvatarUser, chatTitle, typingLabel, useChats } from '../chats'
+import { chatAvatarUser, chatTitle, messagePreview, typingLabel, useChats } from '../chats'
 import { useRealtime, useRealtimeEvents } from '../realtime'
 import { dayKey, dayLabel } from '../time'
 import Avatar, { colorFor, displayName } from './Avatar'
 import ForwardDialog from './ForwardDialog'
+import ImageViewer from './ImageViewer'
 import MessageBubble from './MessageBubble'
 
 const PAGE_SIZE = 50 // must match the backend default
 const EDIT_WINDOW_MS = 15 * 60 * 1000 // must match the backend (15 minutes)
+const MAX_IMAGE_MB = 10 // must match the backend
 const TYPING_SEND_EVERY_MS = 2500 // throttle: at most one typing event per 2.5 s
 
 // Combine two message lists, dropping duplicates, ordered by id (= send order).
@@ -41,6 +43,10 @@ export default function Conversation({ chatId }) {
   const [editing, setEditing] = useState(null) // my message being edited
   const [forwarding, setForwarding] = useState(null) // message being forwarded
   const [highlightId, setHighlightId] = useState(null)
+  const [photo, setPhoto] = useState(null) // { file, url } picked but not sent yet
+  const [viewing, setViewing] = useState(null) // { src, alt } open in the image viewer
+  const refreshedFor = useRef(new Set()) // message ids whose expired links we've refreshed
+  const fileInput = useRef(null)
 
   const scroller = useRef(null)
   const input = useRef(null)
@@ -147,6 +153,9 @@ export default function Conversation({ chatId }) {
     return () => document.removeEventListener('visibilitychange', markRead)
   }, [markRead])
 
+  // Free the preview's memory when it's replaced or removed.
+  useEffect(() => () => photo && URL.revokeObjectURL(photo.url), [photo])
+
   // Short-lived info messages ("Forwarded to 2 chats").
   useEffect(() => {
     if (!notice) return
@@ -177,9 +186,23 @@ export default function Conversation({ chatId }) {
 
   async function send() {
     const body = text.trim()
-    if (!body || sending) return
+    if ((!body && !photo) || sending) return
     setSending(true)
     try {
+      if (photo) {
+        const form = new FormData()
+        form.append('file', photo.file)
+        form.append('caption', body)
+        if (replyTo) form.append('reply_to_id', replyTo.id)
+        const message = await api(`/chats/${chatId}/messages/image`, { method: 'POST', body: form })
+        setPhoto(null)
+        setText('')
+        setReplyTo(null)
+        stickToBottom.current = true
+        setMessages((prev) => mergeById(prev, [message]))
+        setError('')
+        return
+      }
       if (editing) {
         const updated = await api(`/chats/${chatId}/messages/${editing.id}`, {
           method: 'PATCH',
@@ -252,6 +275,38 @@ export default function Conversation({ chatId }) {
     } catch (err) {
       setError(err.message)
     }
+  }
+
+  function pickPhoto(file) {
+    if (!file) return
+    if (!file.type.startsWith('image/')) {
+      setError('Only images can be attached')
+      return
+    }
+    if (file.size > MAX_IMAGE_MB * 1024 * 1024) {
+      setError(`Image must be ${MAX_IMAGE_MB} MB or smaller`)
+      return
+    }
+    setEditing(null)
+    setError('')
+    setPhoto({ file, url: URL.createObjectURL(file) })
+    input.current?.focus()
+  }
+
+  // Paste a screenshot straight into the message box.
+  function onPaste(e) {
+    const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'))
+    if (file) {
+      e.preventDefault()
+      pickPhoto(file)
+    }
+  }
+
+  // A presigned link expired (they last 1 h): re-fetch once to get fresh links.
+  function onMediaError(messageId) {
+    if (refreshedFor.current.has(messageId)) return
+    refreshedFor.current.add(messageId)
+    refreshChat()
   }
 
   function cancelCompose() {
@@ -391,6 +446,8 @@ export default function Conversation({ chatId }) {
                   nameOf={nameOf}
                   myId={user.id}
                   onReact={react}
+                  onOpenImage={(src, alt) => setViewing({ src, alt })}
+                  onMediaError={onMediaError}
                 />
               )}
             </Fragment>
@@ -417,7 +474,7 @@ export default function Conversation({ chatId }) {
             <span className="quote-name" style={{ color: colorFor(replyTo.sender_id) }}>
               Replying to {nameOf(replyTo.sender_id)}
             </span>
-            <span className="quote-text">{replyTo.text}</span>
+            <span className="quote-text">{messagePreview(replyTo)}</span>
           </div>
           <button
             type="button"
@@ -429,6 +486,15 @@ export default function Conversation({ chatId }) {
           </button>
         </div>
       )}
+      {photo && (
+        <div className="photo-preview">
+          <img src={photo.url} alt="Photo to send" />
+          <span>Add a caption below, then send</span>
+          <button type="button" className="icon-btn" onClick={() => setPhoto(null)} aria-label="Remove photo">
+            ✕
+          </button>
+        </div>
+      )}
       <form
         className="composer"
         onSubmit={(e) => {
@@ -436,12 +502,33 @@ export default function Conversation({ chatId }) {
           send()
         }}
       >
+        <button
+          type="button"
+          className="icon-btn attach-btn"
+          onClick={() => fileInput.current.click()}
+          disabled={Boolean(editing)}
+          aria-label="Attach photo"
+          title="Attach photo"
+        >
+          📎
+        </button>
+        <input
+          ref={fileInput}
+          type="file"
+          accept="image/jpeg,image/png,image/webp,image/gif"
+          hidden
+          onChange={(e) => {
+            pickPhoto(e.target.files?.[0])
+            e.target.value = ''
+          }}
+        />
         <textarea
           ref={input}
           value={text}
           onChange={onTextChange}
           onKeyDown={onKeyDown}
-          placeholder="Type a message"
+          onPaste={onPaste}
+          placeholder={photo ? 'Add a caption…' : 'Type a message'}
           aria-label="Message"
           rows={Math.min(5, text.split('\n').length)}
           maxLength={4000}
@@ -450,7 +537,7 @@ export default function Conversation({ chatId }) {
         <button
           type="submit"
           className="send-btn"
-          disabled={!text.trim() || sending}
+          disabled={(!text.trim() && !photo) || sending}
           aria-label={editing ? 'Save edit' : 'Send'}
           title={editing ? 'Save edit' : 'Send'}
         >
@@ -458,6 +545,9 @@ export default function Conversation({ chatId }) {
         </button>
       </form>
 
+      {viewing && (
+        <ImageViewer src={viewing.src} alt={viewing.alt} onClose={() => setViewing(null)} />
+      )}
       {forwarding && (
         <ForwardDialog
           message={forwarding}

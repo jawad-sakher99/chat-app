@@ -116,6 +116,13 @@ export function typingLabel(chat, typing, myId) {
   return names.length === 1 ? `${names[0]} is typing…` : `${names.join(' and ')} are typing…`
 }
 
+// One-line text for a message: "📷 Photo: caption", or the text itself.
+export function messagePreview(m) {
+  if (!m) return ''
+  if (m.kind === 'image') return m.text ? `📷 ${m.text}` : '📷 Photo'
+  return m.text
+}
+
 // Title and avatar "user" for a chat (1-to-1: the other person; groups later).
 export const chatTitle = (chat) =>
   chat.is_group ? chat.name : chat.other_user ? displayName(chat.other_user) : 'Deleted user'

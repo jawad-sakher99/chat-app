@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { messagePreview } from '../chats'
 import { timeOf } from '../time'
 import { colorFor } from './Avatar'
 
@@ -19,6 +20,8 @@ export default function MessageBubble({
   nameOf,
   myId,
   onReact, // onReact(message, emoji): toggles my reaction
+  onOpenImage, // onOpenImage(url, caption)
+  onMediaError, // the presigned link expired or failed: ask the parent to refresh
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const deleted = Boolean(m.deleted_at)
@@ -110,8 +113,27 @@ export default function MessageBubble({
               {nameOf(m.reply_to.sender_id)}
             </span>
             <span className={`quote-text ${m.reply_to.deleted ? 'deleted-text' : ''}`}>
-              {m.reply_to.deleted ? '🚫 This message was deleted' : m.reply_to.text}
+              {m.reply_to.deleted ? '🚫 This message was deleted' : messagePreview(m.reply_to)}
             </span>
+          </button>
+        )}
+        {m.kind === 'image' && m.media_url && !deleted && (
+          <button
+            type="button"
+            className="bubble-image-btn"
+            onClick={() => onOpenImage(m.media_url, m.text)}
+            aria-label="Open photo"
+          >
+            <img
+              className="bubble-image"
+              src={m.media_url}
+              alt={m.text || 'Photo'}
+              width={m.media_width}
+              height={m.media_height}
+              style={{ aspectRatio: `${m.media_width} / ${m.media_height}` }}
+              loading="lazy"
+              onError={() => onMediaError(m.id)}
+            />
           </button>
         )}
         {deleted ? (
@@ -119,7 +141,7 @@ export default function MessageBubble({
             🚫 {mine ? 'You deleted this message' : 'This message was deleted'}
           </span>
         ) : (
-          <span className="bubble-text">{m.text}</span>
+          m.text && <span className="bubble-text">{m.text}</span>
         )}
         <span className="bubble-time">
           {m.edited_at && !deleted && <span className="edited-label">edited</span>}
