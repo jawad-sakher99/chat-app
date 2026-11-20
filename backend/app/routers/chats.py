@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.deps import get_current_user
 from app.models import Chat, ChatMember, Message, User
-from app.schemas import ChatOut, DirectChatCreate, MessageOut, PublicUserOut
+from app.schemas import ChatOut, DirectChatCreate, MessageCreate, MessageOut, PublicUserOut
 
 router = APIRouter(prefix="/chats", tags=["chats"])
 
@@ -117,3 +117,39 @@ def get_chat(chat_id: int, me: User = Depends(get_current_user), db: Session = D
         select(Message).where(Message.chat_id == chat.id).order_by(Message.id.desc()).limit(1)
     )
     return build_chat_outs(db, [chat], me, {chat.id: last} if last else {})[0]
+
+
+@router.get("/{chat_id}/messages", response_model=list[MessageOut])
+def list_messages(
+    chat_id: int,
+    before_id: int | None = Query(default=None, description="Load messages older than this id"),
+    limit: int = Query(default=50, ge=1, le=100),
+    me: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """One page of history, returned oldest -> newest (the order the UI shows them).
+
+    Cursor pagination with `before_id` (not page numbers), so new messages arriving
+    while you scroll back never shift the pages and cause duplicates or gaps.
+    """
+    get_member_chat(db, chat_id, me)
+    query = select(Message).where(Message.chat_id == chat_id)
+    if before_id is not None:
+        query = query.where(Message.id < before_id)
+    newest_first = db.scalars(query.order_by(Message.id.desc()).limit(limit)).all()
+    return list(reversed(newest_first))
+
+
+@router.post("/{chat_id}/messages", response_model=MessageOut, status_code=status.HTTP_201_CREATED)
+def send_message(
+    chat_id: int,
+    body: MessageCreate,
+    me: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    get_member_chat(db, chat_id, me)
+    message = Message(chat_id=chat_id, sender_id=me.id, text=body.text)
+    db.add(message)
+    db.commit()
+    db.refresh(message)  # load id and created_at set by the database
+    return message
