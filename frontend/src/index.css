@@ -821,3 +821,205 @@ a.chat-row.active {
 .chat-row-time.unread {
   color: var(--accent);
 }
+
+/* ---- Message actions (feature 9+) ---- */
+.bubble {
+  position: relative;
+}
+.bubble-menu {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+}
+.bubble-menu-btn {
+  border: 0;
+  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: inherit;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+.bubble:hover .bubble-menu-btn,
+.bubble-menu-btn:focus-visible,
+.bubble-menu-btn[aria-expanded='true'] {
+  opacity: 1;
+}
+/* Touch screens have no hover: keep the button faintly visible. */
+@media (hover: none) {
+  .bubble-menu-btn {
+    opacity: 0.6;
+  }
+}
+.menu {
+  position: absolute;
+  top: 26px;
+  z-index: 10;
+  min-width: 150px;
+  padding: 6px 0;
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+  display: flex;
+  flex-direction: column;
+}
+.menu-left {
+  right: 0;
+}
+.menu-right {
+  left: 0;
+}
+.menu button {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  padding: 9px 16px;
+  font-size: 0.9rem;
+}
+.menu button:hover {
+  background: var(--header);
+}
+.menu button.danger {
+  color: var(--danger);
+}
+.bubble-forwarded {
+  display: block;
+  font-size: 0.75rem;
+  font-style: italic;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+.bubble-quote,
+.reply-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  border: 0;
+  border-left: 4px solid;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.08);
+  padding: 5px 8px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  min-width: 0;
+}
+.bubble-quote {
+  width: 100%;
+  margin: 2px 0 4px;
+}
+:root[data-theme='dark'] .bubble-quote,
+:root[data-theme='dark'] .reply-bar {
+  background: rgb(0 0 0 / 0.25);
+}
+.quote-name {
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.quote-text {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.reply-bar {
+  flex-direction: row;
+  align-items: center;
+  margin: 0 12px;
+  border-radius: 8px 8px 0 0;
+  background: var(--header);
+}
+.reply-bar-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.bubble.highlight {
+  animation: flash 1.5s ease-out;
+}
+@keyframes flash {
+  0%,
+  40% {
+    box-shadow: 0 0 0 3px var(--accent);
+  }
+  100% {
+    box-shadow: 0 1px 1px rgb(0 0 0 / 0.08);
+  }
+}
+.notice {
+  margin: 0 12px 6px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+/* Dialog (forward) */
+.dialog {
+  width: min(420px, calc(100vw - 32px));
+  max-height: min(600px, calc(100vh - 32px));
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+}
+.dialog:not([open]) {
+  display: none;
+}
+.dialog::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+.dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 8px 12px 16px;
+  background: var(--header);
+}
+.dialog-header h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.dialog-quote {
+  margin: 0;
+  padding: 10px 16px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+.dialog-list {
+  flex: 1;
+  overflow-y: auto;
+}
+.dialog .auth-error {
+  margin: 8px 16px 0;
+}
+.dialog-footer {
+  padding: 12px 16px;
+  display: flex;
+  justify-content: flex-end;
+}
+/* The ⌄ button covers the bubble's corner with the bubble's own colour while visible. */
+.theirs .bubble-menu-btn {
+  background: var(--bubble-theirs);
+}
+.mine .bubble-menu-btn {
+  background: var(--bubble-mine);
+}

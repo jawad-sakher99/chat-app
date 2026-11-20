@@ -4,13 +4,16 @@ import { api } from '../api'
 import { useAuth } from '../auth'
 import { chatAvatarUser, chatTitle, typingLabel, useChats } from '../chats'
 import { useRealtime, useRealtimeEvents } from '../realtime'
-import { dayKey, dayLabel, timeOf } from '../time'
+import { dayKey, dayLabel } from '../time'
 import Avatar, { colorFor, displayName } from './Avatar'
+import ForwardDialog from './ForwardDialog'
+import MessageBubble from './MessageBubble'
 
 const PAGE_SIZE = 50 // must match the backend default
 const TYPING_SEND_EVERY_MS = 2500 // throttle: at most one typing event per 2.5 s
 
 // Combine two message lists, dropping duplicates, ordered by id (= send order).
+// A later copy of the same id wins (e.g. an edited version).
 function mergeById(a, b) {
   const byId = new Map([...a, ...b].map((m) => [m.id, m]))
   return [...byId.values()].sort((x, y) => x.id - y.id)
@@ -30,8 +33,12 @@ export default function Conversation({ chatId }) {
   const [hasOlder, setHasOlder] = useState(false)
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
+  const [replyTo, setReplyTo] = useState(null) // message being replied to
+  const [forwarding, setForwarding] = useState(null) // message being forwarded
+  const [highlightId, setHighlightId] = useState(null)
 
   const scroller = useRef(null)
   const input = useRef(null)
@@ -121,6 +128,13 @@ export default function Conversation({ chatId }) {
     return () => document.removeEventListener('visibilitychange', markRead)
   }, [markRead])
 
+  // Short-lived info messages ("Forwarded to 2 chats").
+  useEffect(() => {
+    if (!notice) return
+    const t = setTimeout(() => setNotice(''), 2500)
+    return () => clearTimeout(t)
+  }, [notice])
+
   function onScroll() {
     const el = scroller.current
     stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
@@ -147,8 +161,12 @@ export default function Conversation({ chatId }) {
     if (!body || sending) return
     setSending(true)
     try {
-      const message = await api(`/chats/${chatId}/messages`, { method: 'POST', body: { text: body } })
+      const message = await api(`/chats/${chatId}/messages`, {
+        method: 'POST',
+        body: { text: body, reply_to_id: replyTo?.id ?? null },
+      })
       setText('')
+      setReplyTo(null)
       stickToBottom.current = true
       setMessages((prev) => mergeById(prev, [message]))
       setError('')
@@ -175,6 +193,29 @@ export default function Conversation({ chatId }) {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault()
       send()
+    } else if (e.key === 'Escape' && replyTo) {
+      setReplyTo(null)
+    }
+  }
+
+  // Scroll to a quoted message and flash it.
+  function jumpTo(id) {
+    const el = document.getElementById(`msg-${id}`)
+    if (!el) {
+      setNotice('That message is further back — tap “Load older messages”.')
+      return
+    }
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    setHighlightId(id)
+    setTimeout(() => setHighlightId((h) => (h === id ? null : h)), 1500)
+  }
+
+  function onAction(action, m) {
+    if (action === 'reply') {
+      setReplyTo(m)
+      input.current?.focus()
+    } else if (action === 'forward') {
+      setForwarding(m)
     }
   }
 
@@ -188,6 +229,8 @@ export default function Conversation({ chatId }) {
 
   const other = chat.other_user
   const membersById = Object.fromEntries(chat.members.map((m) => [m.id, m]))
+  const nameOf = (id) =>
+    id === user.id ? 'You' : membersById[id] ? displayName(membersById[id]) : 'Former member'
   const typingNow = typingLabel(chat, typing, user.id)
   // My message is "read" when every other member's read position has reached it.
   const othersRead = readState.filter((r) => r.user_id !== user.id)
@@ -196,6 +239,11 @@ export default function Conversation({ chatId }) {
   const subtitle = chat.is_group
     ? chat.members.map((m) => (m.id === user.id ? 'You' : displayName(m))).join(', ')
     : other && `@${other.username}`
+  const actionsFor = () => [
+    { id: 'reply', label: 'Reply' },
+    { id: 'forward', label: 'Forward' },
+  ]
+
   return (
     <div className="conversation">
       <header className="topbar conversation-header">
@@ -243,8 +291,7 @@ export default function Conversation({ chatId }) {
           // In groups, name the sender above the first bubble of each run of their messages.
           const prev = messages[i - 1]
           const showSender =
-            chat.is_group && !mine && (newDay || prev.sender_id !== m.sender_id || prev.kind !== 'text')
-          const sender = membersById[m.sender_id]
+            chat.is_group && !mine && (newDay || prev.sender_id !== m.sender_id || prev.kind === 'system')
           return (
             <Fragment key={m.id}>
               {newDay && (
@@ -257,35 +304,43 @@ export default function Conversation({ chatId }) {
                   <span>{m.text}</span>
                 </p>
               ) : (
-                <div className={`bubble-row ${mine ? 'mine' : 'theirs'}`}>
-                  <div className="bubble">
-                    {showSender && (
-                      <span className="bubble-sender" style={{ color: colorFor(m.sender_id) }}>
-                        {sender ? displayName(sender) : 'Former member'}
-                      </span>
-                    )}
-                    <span className="bubble-text">{m.text}</span>
-                    <span className="bubble-time">
-                      {timeOf(m.created_at)}
-                      {mine && (
-                        <span
-                          className={`ticks ${isRead(m) ? 'read' : ''}`}
-                          title={isRead(m) ? 'Read' : 'Sent'}
-                          aria-label={isRead(m) ? 'Read' : 'Sent'}
-                        >
-                          {isRead(m) ? '✓✓' : '✓'}
-                        </span>
-                      )}
-                    </span>
-                  </div>
-                </div>
+                <MessageBubble
+                  message={m}
+                  mine={mine}
+                  senderName={showSender ? nameOf(m.sender_id) : null}
+                  read={mine && isRead(m)}
+                  highlighted={highlightId === m.id}
+                  actions={actionsFor(m)}
+                  onAction={onAction}
+                  onJumpTo={jumpTo}
+                  nameOf={nameOf}
+                />
               )}
             </Fragment>
           )
         })}
       </div>
 
+      {notice && <p className="notice" role="status">{notice}</p>}
       {error && <p className="auth-error composer-error">{error}</p>}
+      {replyTo && (
+        <div className="reply-bar" style={{ borderColor: colorFor(replyTo.sender_id) }}>
+          <div className="reply-bar-text">
+            <span className="quote-name" style={{ color: colorFor(replyTo.sender_id) }}>
+              Replying to {nameOf(replyTo.sender_id)}
+            </span>
+            <span className="quote-text">{replyTo.text}</span>
+          </div>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => setReplyTo(null)}
+            aria-label="Cancel reply"
+          >
+            ✕
+          </button>
+        </div>
+      )}
       <form
         className="composer"
         onSubmit={(e) => {
@@ -314,6 +369,17 @@ export default function Conversation({ chatId }) {
           ➤
         </button>
       </form>
+
+      {forwarding && (
+        <ForwardDialog
+          message={forwarding}
+          onClose={() => setForwarding(null)}
+          onDone={(n) => {
+            setForwarding(null)
+            setNotice(`Forwarded to ${n} chat${n === 1 ? '' : 's'}`)
+          }}
+        />
+      )}
     </div>
   )
 }
