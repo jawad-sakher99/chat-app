@@ -1,12 +1,28 @@
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """App settings, read from environment variables / the .env file."""
+    """App settings, read from environment variables / the .env file.
+
+    Locally they come from backend/.env; in production from the host's dashboard
+    (Render). Nothing secret is ever committed.
+    """
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     database_url: str
+
+    @field_validator("database_url")
+    @classmethod
+    def use_psycopg_driver(cls, v: str) -> str:
+        # Hosts like Neon give "postgresql://..." (or "postgres://..."); SQLAlchemy needs
+        # the driver name to use psycopg 3. This lets you paste the host's URL unchanged.
+        for prefix in ("postgres://", "postgresql://"):
+            if v.startswith(prefix):
+                return "postgresql+psycopg://" + v[len(prefix):]
+        return v
+
     jwt_secret: str
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60 * 24 * 7  # 7 days
