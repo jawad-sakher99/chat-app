@@ -31,7 +31,7 @@ export default function ChatLayout() {
         ) : (
           <div className="empty-main">
             <img src="/pwa-192x192.png" alt="" width="96" height="96" />
-            <h2>Friends Chat</h2>
+            <h2>Diwan</h2>
             <p>Pick a chat on the left, or tap 💬 to start a new one.</p>
           </div>
         )}

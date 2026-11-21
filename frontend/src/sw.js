@@ -29,7 +29,7 @@ self.addEventListener('push', (event) => {
     data = { body: event.data?.text() }
   }
   event.waitUntil(
-    self.registration.showNotification(data.title || 'Friends Chat', {
+    self.registration.showNotification(data.title || 'Diwan', {
       body: data.body || 'New message',
       icon: '/pwa-192x192.png',
       badge: '/favicon-64.png',

@@ -127,7 +127,7 @@ export default function Profile() {
               value={bio}
               onChange={(e) => setBio(e.target.value)}
               maxLength={140}
-              placeholder="Hey there! I am using Friends Chat."
+              placeholder="Hey there! I am using Diwan."
             />
             <small>{bio.length}/140</small>
           </label>

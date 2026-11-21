@@ -14,8 +14,8 @@ export default defineConfig({
       filename: 'sw.js',
       includeAssets: ['favicon-64.png', 'apple-touch-icon.png'],
       manifest: {
-        name: 'Friends Chat',
-        short_name: 'Chat',
+        name: 'Diwan',
+        short_name: 'Diwan',
         description: 'Chat with your friends',
         theme_color: '#00a884',
         background_color: '#111b21',
