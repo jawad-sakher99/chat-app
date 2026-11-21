@@ -18,7 +18,9 @@ services:
         sync: false
       - key: JWT_SECRET
         sync: false
-      - key: CORS_ORIGINS # e.g. ["https://diwan.vercel.app"]
+      # JSON list of frontend origins allowed to call the API (both frontends):
+      # ["https://diwan.onrender.com","https://diwan-jo.vercel.app"]
+      - key: CORS_ORIGINS
         sync: false
       # Backblaze B2 (S3-compatible). Endpoint and region come from the bucket's page,
       # e.g. endpoint s3.us-east-005.backblazeb2.com -> region us-east-005.
@@ -38,3 +40,31 @@ services:
         sync: false
       - key: VAPID_SUBJECT # mailto:you@example.com
         sync: false
+
+  # Frontend: React PWA as a Render Static Site (served from onrender.com,
+  # which works on networks that block vercel.app).
+  - type: web
+    name: diwan
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    pullRequestPreviewsEnabled: false
+    # Render serves real files first; any other path (e.g. /chat/123) gets the SPA shell.
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      # The service worker must never be cached, or clients get stuck on an old version.
+      - path: /sw.js
+        name: Cache-Control
+        value: no-cache
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+    envVars:
+      - key: NODE_VERSION # Vite 8 needs Node >= 20.19
+        value: "22"
+      - key: VITE_API_URL # baked into the build at build time
+        value: https://diwan-api.onrender.com
