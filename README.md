@@ -42,9 +42,13 @@ npm run dev                                # http://localhost:5173
 
 ## Deploy
 
-- **Backend:** Render (`render.yaml` blueprint; runs `alembic upgrade head` on each deploy)
+- **Backend:** Render web service `diwan-api` (`render.yaml` blueprint; runs `alembic upgrade head` on each deploy)
 - **Database:** Neon (paste its connection string as `DATABASE_URL`)
 - **Storage:** Backblaze B2, private bucket (`S3_*` variables; endpoint `https://s3.<region>.backblazeb2.com`)
-- **Frontend:** Vercel (root directory `frontend`, env `VITE_API_URL`)
+- **Frontend:** Render static site `diwan` (same blueprint) at `https://diwan.onrender.com`;
+  Vercel (`https://diwan-jo.vercel.app`) also works, since `vercel.app` is blocked on some networks.
+  Both build `frontend/` with `VITE_API_URL=https://diwan-api.onrender.com`.
+- **CORS:** `CORS_ORIGINS` on `diwan-api` is a JSON list of every frontend origin, e.g.
+  `["https://diwan.onrender.com","https://diwan-jo.vercel.app"]`
 
 Secrets live only in `.env` files (git-ignored) and in the hosts' dashboards.
