@@ -1,4 +1,4 @@
-# Friends Chat
+# Diwan
 
 A WhatsApp-style chat app for a small group of friends, installable on phone and desktop as a PWA.
 
