@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api'
 import { useAuth } from '../auth'
-import { chatAvatarUser, useChats } from '../chats'
+import { chatAvatarUser, isManaged, useChats } from '../chats'
 import Avatar, { displayName } from './Avatar'
 import UserPicker from './UserPicker'
 
@@ -85,22 +85,26 @@ export default function GroupInfo({ chatId }) {
       <div className="group-info-body">
         <div className="group-info-top">
           <Avatar user={chatAvatarUser(chat)} size={96} />
-          <form className="group-rename" onSubmit={rename}>
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              maxLength={50}
-              aria-label="Group name"
-              required
-            />
-            <button
-              type="submit"
-              className="text-btn"
-              disabled={busy !== null || !name.trim() || name.trim() === chat.name}
-            >
-              {busy === 'rename' ? 'Saving…' : 'Rename'}
-            </button>
-          </form>
+          {isManaged(chat) ? (
+            <strong className="group-fixed-name">{chat.name}</strong>
+          ) : (
+            <form className="group-rename" onSubmit={rename}>
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                maxLength={50}
+                aria-label="Group name"
+                required
+              />
+              <button
+                type="submit"
+                className="text-btn"
+                disabled={busy !== null || !name.trim() || name.trim() === chat.name}
+              >
+                {busy === 'rename' ? 'Saving…' : 'Rename'}
+              </button>
+            </form>
+          )}
           <span className="muted">Group · {chat.members.length} members</span>
         </div>
 
@@ -109,9 +113,11 @@ export default function GroupInfo({ chatId }) {
         <section className="group-section">
           <div className="group-section-head">
             <h3>{chat.members.length} members</h3>
-            <button type="button" className="text-btn" onClick={() => setAdding((a) => !a)}>
-              {adding ? 'Done' : '+ Add people'}
-            </button>
+            {!isManaged(chat) && (
+              <button type="button" className="text-btn" onClick={() => setAdding((a) => !a)}>
+                {adding ? 'Done' : '+ Add people'}
+              </button>
+            )}
           </div>
 
           {adding && (
@@ -145,9 +151,13 @@ export default function GroupInfo({ chatId }) {
           </ul>
         </section>
 
-        <button type="button" className="danger-btn" onClick={leave} disabled={busy !== null}>
-          {busy === 'leave' ? 'Leaving…' : 'Leave group'}
-        </button>
+        {isManaged(chat) ? (
+          <p className="muted">Managed by the organizers.</p>
+        ) : (
+          <button type="button" className="danger-btn" onClick={leave} disabled={busy !== null}>
+            {busy === 'leave' ? 'Leaving…' : 'Leave group'}
+          </button>
+        )}
       </div>
     </div>
   )

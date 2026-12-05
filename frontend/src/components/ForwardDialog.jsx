@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api'
-import { chatAvatarUser, chatTitle, messagePreview, useChats } from '../chats'
+import { useAuth } from '../auth'
+import { canPost, chatAvatarUser, chatTitle, messagePreview, useChats } from '../chats'
 import Avatar from './Avatar'
 
 // Pick one or more of my chats and forward a message to them.
 export default function ForwardDialog({ message, onClose, onDone }) {
   const { chats } = useChats()
+  const { user } = useAuth()
   const [picked, setPicked] = useState([])
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
@@ -46,7 +48,7 @@ export default function ForwardDialog({ message, onClose, onDone }) {
       </header>
       <p className="dialog-quote">{messagePreview(message)}</p>
       <ul className="user-list dialog-list">
-        {(chats ?? []).map((c) => (
+        {(chats ?? []).filter((c) => canPost(c, user)).map((c) => (
           <li key={c.id}>
             <button
               type="button"

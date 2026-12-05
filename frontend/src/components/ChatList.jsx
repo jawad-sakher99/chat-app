@@ -1,7 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { useAuth } from '../auth'
-import { chatAvatarUser, chatTitle, messagePreview, typingLabel, useChats } from '../chats'
+import {
+  chatAvatarUser,
+  chatTitle,
+  messagePreview,
+  pinAnnouncements,
+  typingLabel,
+  useChats,
+} from '../chats'
 import { disablePush, enablePush, isInstalled, isIos, pushStatus } from '../push'
 import { useRealtime } from '../realtime'
 import { listTime } from '../time'
@@ -112,7 +119,7 @@ export default function ChatList() {
 
       {chats?.length > 0 && (
         <ul className="user-list">
-          {chats.map((chat) => {
+          {pinAnnouncements(chats).map((chat) => {
             const last = chat.last_message
             const mine = last?.sender_id === user.id
             const sender = chat.members.find((m) => m.id === last?.sender_id)
@@ -125,11 +132,17 @@ export default function ChatList() {
             const typingNow = typingLabel(chat, typing, user.id)
             return (
               <li key={chat.id}>
-                <NavLink to={`/chats/${chat.id}`} className="user-row chat-row">
+                <NavLink
+                  to={`/chats/${chat.id}`}
+                  className={`user-row chat-row ${chat.kind === 'announcements' ? 'chat-announcements' : ''}`}
+                >
                   <Avatar user={chatAvatarUser(chat)} size={48} />
                   <div className="user-row-text">
                     <div className="chat-row-top">
-                      <span className="user-row-name">{chatTitle(chat)}</span>
+                      <span className="user-row-name">
+                        {chat.kind === 'announcements' && <span aria-hidden="true">📣 </span>}
+                        {chatTitle(chat)}
+                      </span>
                       {last && (
                         <span className={`chat-row-time ${chat.unread_count ? 'unread' : ''}`}>
                           {listTime(last.created_at)}

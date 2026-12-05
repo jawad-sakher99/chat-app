@@ -131,5 +131,17 @@ export function messagePreview(m) {
 export const chatTitle = (chat) =>
   chat.is_group ? chat.name : chat.other_user ? displayName(chat.other_user) : 'Deleted user'
 
+// JAGP chat rules (the server enforces them too; this only hides what wouldn't work).
+// Announcements: only organizers/admins post. Announcements + team groups are managed
+// by the system (no rename / add / leave).
+export const canPost = (chat, user) =>
+  chat.kind !== 'announcements' || ['organizer', 'admin'].includes(user.role)
+export const isManaged = (chat) => chat.kind === 'announcements' || chat.kind === 'team'
+// Announcements stay pinned on top; the rest keep their order (latest activity first).
+export const pinAnnouncements = (chats) => [
+  ...chats.filter((c) => c.kind === 'announcements'),
+  ...chats.filter((c) => c.kind !== 'announcements'),
+]
+
 export const chatAvatarUser = (chat) =>
   chat.other_user ?? { id: chat.id, username: chat.name || '?', avatar_url: null }

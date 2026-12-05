@@ -2,7 +2,15 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } f
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api'
 import { useAuth } from '../auth'
-import { chatAvatarUser, chatTitle, messagePreview, typingLabel, useChats } from '../chats'
+import {
+  canPost,
+  chatAvatarUser,
+  chatTitle,
+  isManaged,
+  messagePreview,
+  typingLabel,
+  useChats,
+} from '../chats'
 import { useRealtime, useRealtimeEvents } from '../realtime'
 import { dayKey, dayLabel } from '../time'
 import Avatar, { colorFor, displayName } from './Avatar'
@@ -389,7 +397,9 @@ export default function Conversation({ chatId }) {
   const othersRead = readState.filter((r) => r.user_id !== user.id)
   const isRead = (m) =>
     othersRead.length > 0 && othersRead.every((r) => (r.last_read_message_id ?? 0) >= m.id)
-  const subtitle = chat.is_group
+  const subtitle = isManaged(chat)
+    ? `${chat.members.length} members` // Announcements has everyone: don't list 100 names
+    : chat.is_group
     ? chat.members.map((m) => (m.id === user.id ? 'You' : displayName(m))).join(', ')
     : other && `@${other.username}`
   // Which menu items a message gets (deleted messages get none).
@@ -528,7 +538,9 @@ export default function Conversation({ chatId }) {
           </button>
         </div>
       )}
-      {voice.recording ? (
+      {!canPost(chat, user) ? (
+        <p className="composer-locked">📣 Only organizers can post announcements.</p>
+      ) : voice.recording ? (
         <div className="composer recording">
           <button type="button" className="icon-btn" onClick={voice.cancel} aria-label="Cancel recording">
             ✕

@@ -1285,3 +1285,24 @@ a.chat-row.active {
 .push-banner span {
   flex: 1;
 }
+
+/* JAGP: Announcements channel (pinned, red) and the locked composer for participants. */
+.chat-announcements {
+  box-shadow: inset 3px 0 0 var(--danger);
+}
+.chat-announcements .user-row-name {
+  color: var(--danger);
+  font-weight: 600;
+}
+.composer-locked {
+  margin: 0;
+  padding: 14px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--header);
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  text-align: center;
+}
+.group-fixed-name {
+  font-size: 1.1rem;
+}
