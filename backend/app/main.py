@@ -1,16 +1,34 @@
 import logging
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.config import settings
-from app.routers import auth, chats, push, users, ws
+from app.routers import admin, auth, chats, push, users, ws
 
 # Our own `app.*` loggers (e.g. push results) at INFO; uvicorn configures only its own.
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
 app = FastAPI(title="Diwan API")
 
+# Biggest allowed request (10 MB image + form overhead). Checked BEFORE the body is read:
+# otherwise Starlette spools any upload to disk first and only then do we see its size.
+MAX_BODY_BYTES = 11 * 1024 * 1024
+
+
+@app.middleware("http")
+async def limit_body_size(request: Request, call_next):
+    if request.method in ("POST", "PUT", "PATCH"):
+        length = request.headers.get("content-length")
+        if length is None and "chunked" in request.headers.get("transfer-encoding", ""):
+            return JSONResponse({"detail": "Content-Length required"}, status_code=411)
+        if length is not None and (not length.isdigit() or int(length) > MAX_BODY_BYTES):
+            return JSONResponse({"detail": "File is too large"}, status_code=413)
+    return await call_next(request)
+
+
+# Added after the size check, so CORS wraps it: browsers can then read the 413 error.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -24,6 +42,7 @@ app.include_router(users.router)
 app.include_router(chats.router)
 app.include_router(ws.router)
 app.include_router(push.router)
+app.include_router(admin.router)
 
 
 @app.get("/health")
