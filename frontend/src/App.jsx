@@ -4,18 +4,21 @@ import { ChatsProvider } from './chats'
 import { RealtimeProvider } from './realtime'
 import AuthPage from './pages/AuthPage'
 import ChatLayout from './pages/ChatLayout'
+import Splash, { useSplash } from './components/Splash'
 
 // Only logged-in users get through; others go to /login.
 function RequireAuth({ children }) {
   const { user, loading } = useAuth()
-  if (loading) return <div className="splash">Loading…</div>
+  const splash = useSplash(loading)
+  if (splash.show) return <Splash green={splash.green} />
   return user ? children : <Navigate to="/login" replace />
 }
 
 // Logged-in users visiting /login or /signup are sent home.
 function GuestOnly({ children }) {
   const { user, loading } = useAuth()
-  if (loading) return <div className="splash">Loading…</div>
+  const splash = useSplash(loading)
+  if (splash.show) return <Splash green={splash.green} />
   return user ? <Navigate to="/" replace /> : children
 }
 

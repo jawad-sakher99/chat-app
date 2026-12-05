@@ -14,11 +14,11 @@ export default defineConfig({
       filename: 'sw.js',
       includeAssets: ['favicon-64.png', 'apple-touch-icon.png'],
       manifest: {
-        name: 'Diwan',
+        name: 'JAGP Diwan',
         short_name: 'Diwan',
-        description: 'Chat with your friends',
-        theme_color: '#00a884',
-        background_color: '#111b21',
+        description: 'The official chat app of JAGP 2027',
+        theme_color: '#0e0f11',
+        background_color: '#0e0f11',
         display: 'standalone',
         start_url: '/',
         icons: [

@@ -9,15 +9,16 @@ import {
   typingLabel,
   useChats,
 } from '../chats'
-import { disablePush, enablePush, isInstalled, isIos, pushStatus } from '../push'
+import { enablePush, isInstalled, isIos, pushStatus } from '../push'
 import { useRealtime } from '../realtime'
 import { listTime } from '../time'
 import Avatar, { displayName } from './Avatar'
-import ThemeToggle from './ThemeToggle'
+import Lights from './Lights'
+import Logo from './Logo'
 
 // Left panel: my profile button, actions, and all my chats (latest activity first).
 export default function ChatList() {
-  const { user, logout } = useAuth()
+  const { user } = useAuth()
   const { chats, error, typing } = useChats()
   const { status } = useRealtime()
   const [askPush, setAskPush] = useState(null) // null | 'off' (can turn on) | 'ios' (must install first)
@@ -57,21 +58,15 @@ export default function ChatList() {
     }
   }
 
-  async function onLogout() {
-    // Stop notifications on this device first (a shared phone shouldn't get my messages).
-    await disablePush().catch(() => {})
-    logout()
-  }
-
   return (
     <div className="side-screen">
       <header className="topbar">
-        <Link to="/profile" className="topbar-me" title="Edit profile">
-          <Avatar user={user} size={40} />
-          <strong>{displayName(user)}</strong>
-        </Link>
+        <div className="topbar-brand">
+          <Logo />
+          <Lights state={status === 'open' ? 'green' : 'red'} small />
+        </div>
         <div className="topbar-actions">
-          <Link to="/schedule" className="icon-btn" title="Schedule" aria-label="Schedule">
+          <Link to="/schedule" className="icon-btn desktop-only" title="Schedule" aria-label="Schedule">
             📅
           </Link>
           {user.role === 'admin' && (
@@ -82,10 +77,9 @@ export default function ChatList() {
           <Link to="/search" className="icon-btn" title="New chat" aria-label="New chat">
             💬
           </Link>
-          <ThemeToggle />
-          <button type="button" className="text-btn" onClick={onLogout}>
-            Log out
-          </button>
+          <Link to="/profile" className="topbar-me" title={`${displayName(user)} – edit profile`} aria-label="Edit profile">
+            <Avatar user={user} size={32} />
+          </Link>
         </div>
       </header>
 

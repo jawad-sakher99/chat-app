@@ -7,6 +7,8 @@ import NewGroup from './NewGroup'
 import Profile from './Profile'
 import Schedule from './Schedule'
 import Search from './Search'
+import Logo from '../components/Logo'
+import TabBar from '../components/TabBar'
 
 // WhatsApp layout: left panel (chat list / search / profile) + right panel (conversation).
 // On narrow screens only one panel shows: the conversation if one is open, else the left panel.
@@ -20,10 +22,13 @@ export default function ChatLayout() {
   const onSchedule = useMatch('/schedule')
   const match = chatMatch ?? infoMatch
   const chatId = match ? Number(match.params.chatId) : null
+  // Phones: the tab bar shows on the main screens, not inside a chat or a sub-page.
+  const onHome = useMatch('/')
+  const tabs = onHome || onSchedule || onProfile
 
   return (
     // Pages shown in the right panel (a chat, Admin, Schedule) take the whole screen on mobile.
-    <div className={`layout ${chatId || onAdmin || onSchedule ? 'chat-open' : ''}`}>
+    <div className={`layout ${chatId || onAdmin || onSchedule ? 'chat-open' : ''} ${tabs ? 'with-tabs' : ''}`}>
       <aside className="sidebar">
         {onSearch ? <Search /> : onNewGroup ? <NewGroup /> : onProfile ? <Profile /> : <ChatList />}
       </aside>
@@ -39,12 +44,12 @@ export default function ChatLayout() {
           <Conversation key={chatId} chatId={chatId} />
         ) : (
           <div className="empty-main">
-            <img src="/pwa-192x192.png" alt="" width="96" height="96" />
-            <h2>Diwan</h2>
+            <Logo big />
             <p>Pick a chat on the left, or tap 💬 to start a new one.</p>
           </div>
         )}
       </main>
+      {tabs && <TabBar />}
     </div>
   )
 }

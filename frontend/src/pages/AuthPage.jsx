@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api'
 import { useAuth } from '../auth'
-import ThemeToggle from '../components/ThemeToggle'
+import Logo from '../components/Logo'
 
 // Login, sign-up and password reset. mode = "login" | "signup" | "forgot".
 // Sign-up: invite code + email -> 6-digit code from the email -> username + password.
@@ -96,11 +96,8 @@ export default function AuthPage({ mode }) {
 
   return (
     <div className="auth-screen">
-      <div className="auth-topbar">
-        <ThemeToggle />
-      </div>
       <form className="auth-card" onSubmit={handleSubmit}>
-        <img className="auth-logo" src="/pwa-192x192.png" alt="" width="64" height="64" />
+        <Logo big />
         <h1>{TITLES[key]}</h1>
 
         {key === 'signup:start' && (

@@ -4,11 +4,12 @@ import { api } from '../api'
 import { useAuth } from '../auth'
 import Avatar from '../components/Avatar'
 import NotificationSettings from '../components/NotificationSettings'
+import { disablePush } from '../push'
 
 const MAX_AVATAR_MB = 5
 
 export default function Profile() {
-  const { user, setUser } = useAuth()
+  const { user, setUser, logout } = useAuth()
   const fileInput = useRef(null)
 
   const [name, setName] = useState(user.display_name ?? '')
@@ -153,6 +154,18 @@ export default function Profile() {
             {saving ? 'Saving…' : 'Save'}
           </button>
         </form>
+
+        <button
+          type="button"
+          className="text-btn danger-text logout-btn"
+          onClick={async () => {
+            // Stop notifications on this device first (a shared phone shouldn't get my messages).
+            await disablePush().catch(() => {})
+            logout()
+          }}
+        >
+          Log out
+        </button>
       </div>
     </div>
   )

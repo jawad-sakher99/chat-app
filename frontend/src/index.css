@@ -1,38 +1,23 @@
-/* Theme tokens (WhatsApp-like palette). Theme set via <html data-theme="..."> */
-:root,
-:root[data-theme='light'] {
-  --bg: #f0f2f5;
-  --panel: #ffffff;
-  --header: #f0f2f5;
-  --text: #111b21;
-  --text-muted: #667781;
-  --border: #d1d7db;
-  --input-bg: #ffffff;
-  --accent: #00a884;
-  --accent-hover: #008f6f;
-  --accent-text: #ffffff;
-  --danger: #d32f2f;
-  --danger-bg: #fdecea;
-  --bubble-mine: #d9fdd3;
-  --bubble-theirs: #ffffff;
-  color-scheme: light;
-}
-
-:root[data-theme='dark'] {
-  --bg: #0b141a;
-  --panel: #111b21;
-  --header: #202c33;
-  --text: #e9edef;
-  --text-muted: #8696a0;
-  --border: #2a3942;
-  --input-bg: #2a3942;
-  --accent: #00a884;
-  --accent-hover: #06cf9c;
-  --accent-text: #111b21;
-  --danger: #f15c6d;
-  --danger-bg: #3a1f24;
-  --bubble-mine: #005c4b;
-  --bubble-theirs: #202c33;
+/* JAGP theme tokens ("Lights Out"): dark only. Text colors checked for 4.5:1 on --bg/--card. */
+:root {
+  --bg: #0e0f11;
+  --panel: #0e0f11;
+  --header: #141518;
+  --card: #17191d;
+  --text: #f2f3f5;
+  --text-muted: #9ba1ab;
+  --border: #23262c;
+  --input-bg: #17191d;
+  --accent: #00d26a; /* green: own messages, buttons, connected */
+  --accent-hover: #3be58c;
+  --accent-text: #0e0f11;
+  --red: #e10600; /* fills only (badges, LIVE, announcements) – too dark for small text */
+  --danger: #ff5a4f; /* red for text */
+  --danger-bg: #2a0e0c;
+  --bubble-mine: #0a4a2c; /* green over the dark background, keeps light text readable */
+  --bubble-theirs: #1c1e22;
+  --font-head: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
   color-scheme: dark;
 }
 
@@ -50,7 +35,7 @@ body,
 }
 
 body {
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   background: var(--bg);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
@@ -66,10 +51,91 @@ button {
 }
 
 .splash {
-  display: grid;
-  place-items: center;
   height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
   color: var(--text-muted);
+}
+.splash p {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+/* Logo (text placeholder) */
+.logo {
+  display: inline-flex;
+  flex-direction: column;
+  line-height: 1.05;
+  font-family: var(--font-head);
+}
+.logo-jagp {
+  font-size: 0.65rem;
+  letter-spacing: 0.25em;
+  color: var(--text-muted);
+}
+.logo-name {
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.logo-big {
+  align-items: center;
+}
+.logo-big .logo-jagp {
+  font-size: 0.8rem;
+}
+.logo-big .logo-name {
+  font-size: 2.4rem;
+}
+
+/* Start lights: red one by one while connecting, all green when connected */
+.lights {
+  display: inline-flex;
+  gap: 8px;
+}
+.light {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #2a2d33;
+}
+.lights-small {
+  gap: 4px;
+}
+.lights-small .light {
+  width: 8px;
+  height: 8px;
+}
+.lights-red .light {
+  animation: light-on 2.4s infinite;
+}
+.lights-green .light {
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+}
+@keyframes light-on {
+  0% {
+    background: #2a2d33;
+    box-shadow: none;
+  }
+  10%,
+  80% {
+    background: var(--red);
+    box-shadow: 0 0 8px var(--red);
+  }
+  100% {
+    background: #2a2d33;
+    box-shadow: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lights-red .light {
+    animation: none;
+    background: var(--red);
+  }
 }
 
 /* Buttons */
@@ -115,11 +181,6 @@ button {
   align-items: center;
   padding: 16px;
 }
-.auth-topbar {
-  align-self: stretch;
-  display: flex;
-  justify-content: flex-end;
-}
 .auth-card {
   width: 100%;
   max-width: 380px;
@@ -132,9 +193,8 @@ button {
   gap: 16px;
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
 }
-.auth-logo {
+.auth-card .logo {
   align-self: center;
-  border-radius: 14px;
 }
 .auth-card h1 {
   margin: 0;
@@ -209,6 +269,11 @@ button {
   display: flex;
   align-items: center;
   gap: 4px;
+}
+.topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 /* Avatar */
@@ -455,16 +520,8 @@ li + li .user-row-text {
   text-align: center;
   color: var(--text-muted);
 }
-.empty-main img {
-  border-radius: 20px;
-  opacity: 0.85;
-}
-.empty-main h2 {
-  margin: 12px 0 0;
-  color: var(--text);
-  font-weight: 400;
-}
-.mobile-only {
+.mobile-only,
+.tab-bar {
   display: none;
 }
 /* Phones: one panel at a time. */
@@ -481,6 +538,35 @@ li + li .user-row-text {
   }
   .mobile-only {
     display: inline-grid;
+  }
+  .desktop-only {
+    display: none;
+  }
+  /* Bottom tab bar under the visible panel */
+  .layout.with-tabs {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .tab-bar {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+    background: #0b0c0e;
+    border-top: 1px solid var(--border);
+  }
+  .tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    min-height: 44px;
+    padding: 4px;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    text-decoration: none;
+  }
+  .tab.active {
+    color: var(--accent);
+    font-weight: 600;
   }
 }
 
@@ -514,9 +600,23 @@ a.chat-row.active {
   display: flex;
   flex-direction: column;
 }
+/* Pit Wall: racing stripes on the right + a checkered strip along the bottom */
 .conversation-header {
   justify-content: flex-start;
   gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 0;
+  background:
+    repeating-linear-gradient(90deg, #f2f3f5 0 6px, var(--bg) 6px 12px) bottom / 100% 4px no-repeat,
+    repeating-linear-gradient(
+        115deg,
+        rgb(225 6 0 / 0.5) 0 10px,
+        transparent 10px 22px,
+        rgb(0 210 106 / 0.5) 22px 32px,
+        transparent 32px 60px
+      )
+      right / 140px 100% no-repeat,
+    var(--header);
 }
 .conversation-title {
   display: flex;
@@ -607,6 +707,7 @@ a.chat-row.active {
   gap: 8px;
   padding: 8px 12px;
   background: var(--header);
+  border-top: 2px solid var(--red);
 }
 .composer textarea {
   flex: 1;
@@ -789,8 +890,8 @@ a.chat-row.active {
 .connection-banner {
   margin: 0;
   padding: 8px 16px;
-  background: #f7b500;
-  color: #111b21;
+  background: var(--danger-bg);
+  color: var(--text);
   font-size: 0.85rem;
 }
 
@@ -828,10 +929,11 @@ a.chat-row.active {
   border-radius: 10px;
   display: grid;
   place-items: center;
-  background: var(--accent);
-  color: var(--accent-text);
+  background: var(--red);
+  color: #fff;
   font-size: 0.72rem;
   font-weight: 700;
+  font-family: var(--font-mono);
 }
 .chat-row-time.unread {
   color: var(--accent);
@@ -1557,9 +1659,38 @@ a.chat-row.active {
 .live-badge {
   padding: 1px 6px;
   border-radius: 4px;
-  background: var(--danger);
+  background: var(--red);
   color: #fff;
   font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.06em;
+}
+
+/* JAGP fonts: Space Grotesk for headings, JetBrains Mono for times and numbers */
+h1,
+h2,
+h3,
+.topbar strong,
+.conversation-title strong,
+.stat-value {
+  font-family: var(--font-head);
+}
+.bubble-time,
+.chat-row-time,
+.schedule-time,
+.voice-time,
+.rec-time,
+.invite-code,
+.stat-value {
+  font-family: var(--font-mono);
+}
+.chat-announcements {
+  box-shadow: inset 3px 0 0 var(--red);
+}
+.logo-jagp {
+  white-space: nowrap;
+}
+.logout-btn {
+  align-self: center;
+  margin: 16px 0;
 }
