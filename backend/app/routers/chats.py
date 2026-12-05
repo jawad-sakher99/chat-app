@@ -594,8 +594,21 @@ def delete_message(
     me: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Delete my message for everyone (soft delete: content wiped, row kept)."""
-    message = get_own_message(db, chat_id, message_id, me)
+    """Delete my message for everyone (soft delete: content wiped, row kept).
+
+    Admins may delete ANY message (moderation), even in chats they aren't in.
+    """
+    if me.role == "admin":
+        message = db.get(Message, message_id)
+        if (
+            message is None
+            or message.chat_id != chat_id
+            or message.deleted_at is not None
+            or message.kind == "system"
+        ):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Message not found")
+    else:
+        message = get_own_message(db, chat_id, message_id, me)
     media_key = message.media_key
     message.text = ""
     message.reply_to_id = None

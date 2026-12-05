@@ -55,6 +55,16 @@ class ConnectionManager:
                 self.remove(uid, ws)
 
 
+    async def disconnect(self, user_id: int, code: int) -> None:
+        """Close all of a user's sockets (ban / delete). The client sees the close code."""
+        for ws in list(self._sockets.get(user_id, ())):
+            self.remove(user_id, ws)
+            try:
+                await ws.close(code=code)
+            except Exception:
+                pass  # already gone
+
+
 manager = ConnectionManager()
 
 
@@ -70,3 +80,11 @@ def publish(user_ids: Iterable[int], event: dict) -> None:
         anyio.from_thread.run(manager.send_to_users, user_ids, event)
     except Exception:
         log.warning("Real-time publish failed for %s", event.get("type"), exc_info=True)
+
+
+def kick(user_id: int, code: int = 4401) -> None:
+    """Close a user's sockets from sync endpoint code (4401 = the client logs out)."""
+    try:
+        anyio.from_thread.run(manager.disconnect, user_id, code)
+    except Exception:
+        log.warning("Could not disconnect user %s", user_id, exc_info=True)
