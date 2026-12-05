@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import {
@@ -18,8 +18,10 @@ import ForwardDialog from './ForwardDialog'
 import ImageViewer from './ImageViewer'
 import { formatDuration, useVoiceRecorder } from '../useVoiceRecorder'
 import MessageBubble from './MessageBubble'
+import MessageSearch from './MessageSearch'
 
 const PAGE_SIZE = 50 // must match the backend default
+const AROUND = 25 // opening a search result: this many messages before and after it
 const EDIT_WINDOW_MS = 15 * 60 * 1000 // must match the backend (15 minutes)
 const MAX_IMAGE_MB = 10 // must match the backend
 const TYPING_SEND_EVERY_MS = 2500 // throttle: at most one typing event per 2.5 s
@@ -37,6 +39,9 @@ export default function Conversation({ chatId }) {
   const { send: sendEvent } = useRealtime()
   const lastTypingSent = useRef(0)
   const navigate = useNavigate()
+  // ?m=<message id>: open the chat at that message (a search result) instead of the newest.
+  const [params, setParams] = useSearchParams()
+  const jumpId = Number(params.get('m')) || null
 
   const [chat, setChat] = useState(null)
   const [readState, setReadState] = useState([]) // [{user_id, last_read_message_id}]
@@ -44,6 +49,15 @@ export default function Conversation({ chatId }) {
   const [messages, setMessages] = useState([])
   const [hasOlder, setHasOlder] = useState(false)
   const [loadingOlder, setLoadingOlder] = useState(false)
+  // true = showing an older window (from a search result) with newer messages not loaded.
+  // Live messages are then not merged in (that would leave a gap); "Load newer" fills it.
+  const [hasNewer, setHasNewer] = useState(false)
+  const hasNewerRef = useRef(false)
+  hasNewerRef.current = hasNewer
+  const [loadingNewer, setLoadingNewer] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  const pendingJump = useRef(null) // message id to scroll to once it's rendered
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [text, setText] = useState('')
@@ -63,22 +77,38 @@ export default function Conversation({ chatId }) {
   const stickToBottom = useRef(true) // keep the view pinned to the newest message?
   const restoreFromBottom = useRef(null) // keep position when older messages are added on top
 
-  // Load the chat and its newest page of messages.
+  // Load the chat and its newest page of messages, or the messages around ?m=<id>.
   useEffect(() => {
     let cancelled = false
-    Promise.all([api(`/chats/${chatId}`), api(`/chats/${chatId}/messages`)])
-      .then(([c, msgs]) => {
+    const pages = jumpId
+      ? [
+          api(`/chats/${chatId}/messages?before_id=${jumpId + 1}&limit=${AROUND}`), // ends with it
+          api(`/chats/${chatId}/messages?after_id=${jumpId}&limit=${AROUND}`),
+        ]
+      : [api(`/chats/${chatId}/messages`)]
+    Promise.all([api(`/chats/${chatId}`), ...pages])
+      .then(([c, msgs, newer]) => {
         if (cancelled) return
         setChat(c)
         setReadState(c.read_state)
-        setMessages(msgs)
-        setHasOlder(msgs.length === PAGE_SIZE)
+        if (jumpId) {
+          setMessages([...msgs, ...newer])
+          setHasOlder(msgs.length === AROUND)
+          setHasNewer(newer.length === AROUND)
+          stickToBottom.current = false
+          pendingJump.current = jumpId
+        } else {
+          setMessages(msgs)
+          setHasOlder(msgs.length === PAGE_SIZE)
+          setHasNewer(false)
+          stickToBottom.current = true
+        }
       })
       .catch((err) => !cancelled && setError(err.message))
     return () => {
       cancelled = true
     }
-  }, [chatId])
+  }, [chatId, jumpId])
 
   // Re-fetch the chat header (name, members) and the newest messages.
   const refreshChat = useCallback(async () => {
@@ -89,7 +119,7 @@ export default function Conversation({ chatId }) {
       ])
       setChat(c)
       setReadState(c.read_state)
-      setMessages((prev) => mergeById(prev, latest))
+      if (!hasNewerRef.current) setMessages((prev) => mergeById(prev, latest))
     } catch {
       /* ignore; the next event or reconnect retries */
     }
@@ -98,6 +128,7 @@ export default function Conversation({ chatId }) {
   // Live updates for this chat.
   useRealtimeEvents((event) => {
     if (event.type === 'message.new' && event.message.chat_id === chatId) {
+      if (hasNewerRef.current) return // older window on screen; "Load newer" brings it
       // Duplicates are dropped by id (my own sends arrive both as the HTTP reply and here).
       setMessages((prev) => mergeById(prev, [event.message]))
       if (event.message.kind === 'system') refreshChat() // members or name changed
@@ -134,7 +165,12 @@ export default function Conversation({ chatId }) {
   useLayoutEffect(() => {
     const el = scroller.current
     if (!el) return
-    if (restoreFromBottom.current !== null) {
+    const target = pendingJump.current && document.getElementById(`msg-${pendingJump.current}`)
+    if (target) {
+      pendingJump.current = null
+      target.scrollIntoView({ block: 'center' })
+      flash(Number(target.id.slice(4)))
+    } else if (restoreFromBottom.current !== null) {
       el.scrollTop = el.scrollHeight - restoreFromBottom.current
       restoreFromBottom.current = null
     } else if (stickToBottom.current) {
@@ -194,6 +230,43 @@ export default function Conversation({ chatId }) {
     }
   }
 
+  async function loadNewer() {
+    if (!messages.length) return
+    setLoadingNewer(true)
+    try {
+      const newer = await api(
+        `/chats/${chatId}/messages?after_id=${messages[messages.length - 1].id}&limit=${PAGE_SIZE}`,
+      )
+      setMessages((prev) => mergeById(prev, newer))
+      setHasNewer(newer.length === PAGE_SIZE)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoadingNewer(false)
+    }
+  }
+
+  // Back to the newest messages (drops ?m=, which reloads the latest page).
+  function goLatest() {
+    if (jumpId) setParams({}, { replace: true })
+    else stickToBottom.current = true
+  }
+
+  // A message I just sent: show it, unless an older window is on screen; then go to latest.
+  function showSent(message) {
+    stickToBottom.current = true
+    if (hasNewerRef.current) goLatest()
+    else setMessages((prev) => mergeById(prev, [message]))
+  }
+
+  // Tap a result of the in-chat search.
+  function openHit(hit) {
+    setSearchOpen(false)
+    setSearchQuery('')
+    if (document.getElementById(`msg-${hit.id}`)) jumpTo(hit.id)
+    else setParams({ m: hit.id }, { replace: true })
+  }
+
   async function send() {
     const body = text.trim()
     if ((!body && !photo) || sending) return
@@ -208,8 +281,7 @@ export default function Conversation({ chatId }) {
         setPhoto(null)
         setText('')
         setReplyTo(null)
-        stickToBottom.current = true
-        setMessages((prev) => mergeById(prev, [message]))
+        showSent(message)
         setError('')
         return
       }
@@ -230,8 +302,7 @@ export default function Conversation({ chatId }) {
       })
       setText('')
       setReplyTo(null)
-      stickToBottom.current = true
-      setMessages((prev) => mergeById(prev, [message]))
+      showSent(message)
       setError('')
       reloadChats() // move this chat to the top of the list with the new preview
     } catch (err) {
@@ -269,6 +340,10 @@ export default function Conversation({ chatId }) {
       return
     }
     el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    flash(id)
+  }
+
+  function flash(id) {
     setHighlightId(id)
     setTimeout(() => setHighlightId((h) => (h === id ? null : h)), 1500)
   }
@@ -447,8 +522,38 @@ export default function Conversation({ chatId }) {
             </div>
           </div>
         )}
+        <button
+          type="button"
+          className="icon-btn conversation-search-btn"
+          onClick={() => setSearchOpen((o) => !o)}
+          aria-label="Search in this chat"
+          aria-expanded={searchOpen}
+          title="Search in this chat"
+        >
+          🔍
+        </button>
       </header>
+      {searchOpen && (
+        <div className="search-box conversation-search">
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={(e) => e.key === 'Escape' && setSearchOpen(false)}
+            placeholder={`Search in ${chatTitle(chat)}`}
+            aria-label="Search messages in this chat"
+            autoFocus
+            autoComplete="off"
+          />
+        </div>
+      )}
 
+      <div className="messages-wrap">
+      {searchOpen && searchQuery.trim() && (
+        <div className="conversation-search-results">
+          <MessageSearch query={searchQuery} chatId={chatId} onPick={openHit} />
+        </div>
+      )}
       <div className="messages" ref={scroller} onScroll={onScroll}>
         {hasOlder && (
           <button type="button" className="load-older" onClick={loadOlder} disabled={loadingOlder}>
@@ -498,6 +603,17 @@ export default function Conversation({ chatId }) {
             </Fragment>
           )
         })}
+        {hasNewer && (
+          <button type="button" className="load-older" onClick={loadNewer} disabled={loadingNewer}>
+            {loadingNewer ? 'Loading…' : 'Load newer messages'}
+          </button>
+        )}
+      </div>
+      {hasNewer && (
+        <button type="button" className="jump-latest" onClick={goLatest} aria-label="Jump to the latest messages">
+          ↓
+        </button>
+      )}
       </div>
 
       {notice && <p className="notice" role="status">{notice}</p>}
