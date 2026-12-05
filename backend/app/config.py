@@ -1,3 +1,5 @@
+import os
+
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -31,6 +33,15 @@ class Settings(BaseSettings):
     # Railway: "X-Real-IP". Empty = use the TCP peer address (local dev, or behind
     # uvicorn --proxy-headers). Never point this at a header clients can set themselves.
     client_ip_header: str = ""
+
+    @field_validator("client_ip_header")
+    @classmethod
+    def railway_default(cls, v: str) -> str:
+        # Fail closed on Railway: if the variable was forgotten, still use the header its
+        # edge sets. Otherwise the fallback (uvicorn's proxy-header address) can be faked.
+        if not v.strip() and os.environ.get("RAILWAY_PROJECT_ID"):
+            return "X-Real-IP"
+        return v.strip()
 
     # Email (Resend HTTP API). Without a key, emails are only written to the log (local dev).
     resend_api_key: str = ""
