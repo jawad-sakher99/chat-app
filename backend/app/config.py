@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60 * 24 * 7  # 7 days
     cors_origins: list[str] = ["http://localhost:5173"]
+    # Header holding the real client IP, set (overwritten) by the host's own proxy.
+    # Railway: "X-Real-IP". Empty = use the TCP peer address (local dev, or behind
+    # uvicorn --proxy-headers). Never point this at a header clients can set themselves.
+    client_ip_header: str = ""
 
     # Email (Resend HTTP API). Without a key, emails are only written to the log (local dev).
     resend_api_key: str = ""
