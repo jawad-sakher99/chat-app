@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, NavLink } from 'react-router-dom'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth'
 import {
   chatAvatarUser,
@@ -16,6 +16,15 @@ import { listTime } from '../time'
 import Avatar, { displayName } from './Avatar'
 import Lights from './Lights'
 import Logo from './Logo'
+import MessageSearch, { MIN_QUERY } from './MessageSearch'
+
+// Text a chat matches in the "Search chats" box: its name (a team group is named after the
+// team), the other person's @username, and the last message.
+const chatSearchText = (chat) =>
+  [chatTitle(chat), chat.other_user?.username, messagePreview(chat.last_message)]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
 
 // Left panel: my profile button, actions, and all my chats (latest activity first).
 export default function ChatList() {
@@ -24,6 +33,13 @@ export default function ChatList() {
   const { status } = useRealtime()
   const [askPush, setAskPush] = useState(null) // null | 'off' (can turn on) | 'ios' (must install first)
   const [pushError, setPushError] = useState('')
+  const [query, setQuery] = useState('')
+  const navigate = useNavigate()
+  const term = query.trim().toLowerCase()
+  // Filtered in the browser on every keystroke: the chat list is already loaded.
+  const shown = pinAnnouncements((chats ?? []).filter((c) => c.kind !== 'radio')).filter(
+    (c) => !term || chatSearchText(c).includes(term),
+  )
 
   // One gentle prompt to turn on notifications (until enabled or dismissed).
   useEffect(() => {
@@ -117,6 +133,20 @@ export default function ChatList() {
           </button>
         </div>
       )}
+      {chats?.length > 0 && (
+        <div className="search-box">
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
+            placeholder="Search chats"
+            aria-label="Search chats and messages"
+            autoComplete="off"
+            spellCheck="false"
+          />
+        </div>
+      )}
       {error && <p className="auth-error list-error">{error}</p>}
       {chats === null && !error && <p className="search-hint">Loading chats…</p>}
       {chats?.length === 0 && (
@@ -125,9 +155,11 @@ export default function ChatList() {
         </p>
       )}
 
-      {chats?.length > 0 && (
+      {term && <h2 className="list-section">Chats</h2>}
+      {term && shown.length === 0 && <p className="search-hint">No chats match “{query.trim()}”.</p>}
+      {shown.length > 0 && (
         <ul className="user-list">
-          {pinAnnouncements(chats.filter((c) => c.kind !== 'radio')).map((chat) => {
+          {shown.map((chat) => {
             const last = chat.last_message
             const mine = last?.sender_id === user.id
             const sender = chat.members.find((m) => m.id === last?.sender_id)
@@ -182,6 +214,12 @@ export default function ChatList() {
             )
           })}
         </ul>
+      )}
+      {term.length >= MIN_QUERY && (
+        <>
+          <h2 className="list-section">Messages</h2>
+          <MessageSearch query={query} onPick={(h) => navigate(`/chats/${h.chat_id}?m=${h.id}`)} />
+        </>
       )}
     </div>
   )

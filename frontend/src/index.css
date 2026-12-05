@@ -1729,3 +1729,85 @@ h3,
 .ptt-btn:disabled {
   opacity: 0.6;
 }
+
+/* Search: chat list sections, message hits, in-chat search */
+.list-section {
+  margin: 12px 16px 4px;
+  font: 600 0.75rem var(--font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.search-status {
+  margin: 8px 16px;
+}
+.search-hit .user-row-text {
+  min-width: 0;
+}
+mark {
+  background: none;
+  color: var(--accent);
+  font-weight: 700;
+}
+.messages-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.conversation-search {
+  background: var(--panel);
+}
+.conversation-search-results {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow-y: auto;
+  background: var(--panel);
+}
+.conversation-search-results .load-older {
+  display: block;
+  margin: 8px auto;
+}
+.jump-latest {
+  position: absolute;
+  right: 16px;
+  bottom: 12px;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--text);
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+.role-tag {
+  margin-left: 6px;
+  padding: 0 5px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  color: var(--accent);
+  font: 0.7rem var(--font-mono);
+  text-transform: uppercase;
+}
+/* Chat list header: organizers/admins have 4-5 icons and the sidebar is only 30% wide.
+   "JAGP 2027" wraps to two short lines; if it still doesn't fit, the icons move to a
+   second row (right-aligned) instead of overflowing or covering the lights. */
+.side-screen > .topbar {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.topbar-brand {
+  gap: 8px;
+}
+.topbar-actions {
+  margin-left: auto;
+  gap: 0;
+}
+.topbar .logo-jagp {
+  white-space: normal;
+  width: min-content;
+  line-height: 1.2;
+}
