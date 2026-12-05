@@ -83,6 +83,18 @@ class PublicUserOut(BaseModel):
         return cls(**fields)
 
 
+class SearchUserOut(PublicUserOut):
+    """People search result: public fields plus role and team, to tell people apart."""
+
+    role: str
+    team_name: str | None
+
+    @classmethod
+    def from_user(cls, user, team_name=None):
+        public = PublicUserOut.from_user(user).model_dump()
+        return cls(**public, role=user.role, team_name=team_name)
+
+
 class UserOut(PublicUserOut):
     """The logged-in user's own profile: public fields plus email, role and team."""
 
@@ -241,3 +253,20 @@ class ChatOut(BaseModel):
     last_message: MessageOut | None
     unread_count: int  # messages from others I haven't read yet
     read_state: list[ReadState]  # each member's read position (for ✓✓ ticks)
+
+
+class MessageHit(BaseModel):
+    """One message search result (text only: the UI highlights the matching words)."""
+
+    id: int
+    chat_id: int
+    sender_id: int
+    sender_name: str
+    kind: str
+    text: str
+    created_at: datetime
+
+
+class MessageSearchOut(BaseModel):
+    results: list[MessageHit]
+    next_offset: int | None  # pass back as ?offset= for the next 20; None = no more

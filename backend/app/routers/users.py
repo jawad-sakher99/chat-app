@@ -2,15 +2,15 @@ import logging
 import uuid
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
-from sqlalchemy import case, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app import storage
 from app.database import get_db
 from app.deps import get_current_user
 from app.images import InvalidImage, make_avatar
-from app.models import User
-from app.schemas import ProfileUpdate, PublicUserOut, UserOut
+from app.models import Team, User
+from app.schemas import ProfileUpdate, SearchUserOut, UserOut
 
 router = APIRouter(prefix="/users", tags=["users"])
 log = logging.getLogger(__name__)
@@ -28,29 +28,39 @@ def _escape_like(text: str) -> str:
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-@router.get("/search", response_model=list[PublicUserOut])
+@router.get("/search", response_model=list[SearchUserOut])
 def search_users(
-    q: str = Query(min_length=1, max_length=30),
+    q: str = Query(min_length=1, max_length=60),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Find other users whose username contains `q`. Exact and prefix matches come first."""
+    """Find people by username, display name or team name (case-insensitive).
+
+    Ranking: exact match, then starts-with, then contains. "Contains" is an ILIKE that the
+    trigram GIN indexes (migration 0018) answer without scanning the table.
+    """
     term = q.strip().lstrip("@").lower()
     if not term:
         return []
-    pattern = f"%{_escape_like(term)}%"
+    esc = _escape_like(term)
+    fields = (User.username, User.display_name, Team.name)
+
+    def any_field(pattern):
+        return or_(*(f.ilike(pattern, escape="\\") for f in fields))
+
     rank = case(
-        (User.username == term, 0),
-        (User.username.startswith(term, autoescape=True), 1),
+        (or_(*(func.lower(f) == term for f in fields)), 0),
+        (any_field(f"{esc}%"), 1),
         else_=2,
     )
-    results = db.scalars(
-        select(User)
-        .where(User.username.like(pattern, escape="\\"), User.id != user.id)
+    rows = db.execute(
+        select(User, Team.name)
+        .outerjoin(Team, Team.id == User.team_id)
+        .where(any_field(f"%{esc}%"), User.id != user.id)
         .order_by(rank, User.username)
         .limit(20)
-    )
-    return [PublicUserOut.from_user(u) for u in results]
+    ).all()
+    return [SearchUserOut.from_user(u, team_name) for u, team_name in rows]
 
 
 @router.patch("/me", response_model=UserOut)

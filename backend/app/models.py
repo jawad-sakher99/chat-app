@@ -1,8 +1,9 @@
 from datetime import datetime
 
 from sqlalchemy import (
-    Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, func, text,
+    Boolean, CheckConstraint, Computed, DateTime, ForeignKey, Index, Integer, String, Text, func, text,
 )
+from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -17,13 +18,23 @@ ORGANIZER_CODE_KEY = "organizer_invite_code"  # app_settings key
 CHAT_KINDS = ("direct", "group", "announcements", "team", "radio")
 POSTING_ROLES = ("organizer", "admin")  # who may write in Announcements; Radio members
 AUDIENCES = ("all", "COCKPIT", "AUTONOMA", "organizers")  # who sees a schedule event
+# Full-text config for message search (Message.search_tsv, migration 0018, routers/search.py).
+FTS_CONFIG = "english"
+
+
+def trigram_index(name: str, column: str) -> Index:
+    """GIN trigram index: makes ILIKE '%term%' an index lookup instead of a table scan."""
+    return Index(name, column, postgresql_using="gin", postgresql_ops={column: "gin_trgm_ops"})
 
 
 class Team(Base):
     """A JAGP team. Members sign up with the team's invite code."""
 
     __tablename__ = "teams"
-    __table_args__ = (CheckConstraint(f"tier IN {TIERS}", name="ck_teams_tier"),)
+    __table_args__ = (
+        CheckConstraint(f"tier IN {TIERS}", name="ck_teams_tier"),
+        trigram_index("ix_teams_name_trgm", "name"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(60), unique=True)
@@ -47,7 +58,11 @@ class AppSetting(Base):
 
 class User(Base):
     __tablename__ = "users"
-    __table_args__ = (CheckConstraint(f"role IN {ROLES}", name="ck_users_role"),)
+    __table_args__ = (
+        CheckConstraint(f"role IN {ROLES}", name="ck_users_role"),
+        trigram_index("ix_users_username_trgm", "username"),
+        trigram_index("ix_users_display_name_trgm", "display_name"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
@@ -142,6 +157,9 @@ class Message(Base):
         Index("ix_messages_sender_id", "sender_id"),
         Index("ix_messages_reply_to_id", "reply_to_id", postgresql_where=text("reply_to_id IS NOT NULL")),
         Index("ix_messages_created_at", "created_at"),  # admin stats: today / last 14 days
+        # Message search: stemmed whole words, and partial words.
+        Index("ix_messages_search_tsv", "search_tsv", postgresql_using="gin"),
+        trigram_index("ix_messages_text_trgm", "text"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -162,6 +180,11 @@ class Message(Base):
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Soft delete: the row stays (ids, order, replies keep working) but the content is wiped.
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Full-text form of `text`, kept up to date by Postgres (generated column, migration 0018).
+    # deferred: never loaded with the message, only used in WHERE by app/routers/search.py.
+    search_tsv: Mapped[str | None] = mapped_column(
+        TSVECTOR, Computed(f"to_tsvector('{FTS_CONFIG}', text)", persisted=True), deferred=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
