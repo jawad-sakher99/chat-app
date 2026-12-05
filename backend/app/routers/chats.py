@@ -431,17 +431,24 @@ def get_chat(chat_id: int, me: User = Depends(get_current_user), db: Session = D
 def list_messages(
     chat_id: int,
     before_id: int | None = Query(default=None, description="Load messages older than this id"),
+    after_id: int | None = Query(default=None, description="Load messages newer than this id"),
     limit: int = Query(default=50, ge=1, le=100),
     me: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """One page of history, returned oldest -> newest (the order the UI shows them).
 
-    Cursor pagination with `before_id` (not page numbers), so new messages arriving
+    Cursor pagination with `before_id` / `after_id` (not page numbers), so new messages arriving
     while you scroll back never shift the pages and cause duplicates or gaps.
     """
     get_member_chat(db, chat_id, me)
     query = select(Message).where(Message.chat_id == chat_id)
+    if after_id is not None:
+        # Scrolling down from an older window (opened from a search result).
+        query = query.where(Message.id > after_id)
+        if before_id is not None:
+            query = query.where(Message.id < before_id)
+        return messages_out(db, db.scalars(query.order_by(Message.id).limit(limit)).all())
     if before_id is not None:
         query = query.where(Message.id < before_id)
     newest_first = db.scalars(query.order_by(Message.id.desc()).limit(limit)).all()

@@ -85,6 +85,18 @@ def main(label: str) -> None:
         run("GET /schedule", "GET", "/schedule", s["p"]),
         run("GET /admin/stats", "GET", "/admin/stats", s["admin"]),
         run("GET /admin/users", "GET", "/admin/users", s["admin"]),
+        # Search. Seed text uses ~25 words, so a word hits ~1 in 5 messages: a worst case.
+        run("Search people: prefix 'seed_p0'", "GET", "/users/search?q=seed_p0", s["p"]),
+        run("Search people: team 'team 07'", "GET", "/users/search?q=team%2007", s["p"]),
+        run("Search people: contains 'p05'", "GET", "/users/search?q=p05", s["p"]),
+        run("Search messages: all chats, common word", "GET", "/search/messages?q=lidar", s["busy"]),
+        run("Search messages: all chats, partial word", "GET", "/search/messages?q=batter", s["busy"]),
+        run("Search messages: all chats, 2 words", "GET", "/search/messages?q=brakes%20tune", s["busy"]),
+        run("Search messages: all chats, page 3", "GET",
+            "/search/messages?q=lidar&offset=40", s["busy"]),
+        run("Search messages: no hits", "GET", "/search/messages?q=xyzzy", s["busy"]),
+        run("Search messages: one chat (Announcements)", "GET",
+            f"/search/messages?q=motor&chat_id={s['ann']}", s["p"]),
     ]
     print(f"### {label}")
     print("| Endpoint | ms | SQL ms | queries | KB |\n|---|---:|---:|---:|---:|")
