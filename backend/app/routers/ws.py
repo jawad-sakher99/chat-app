@@ -14,6 +14,9 @@ router = APIRouter()
 
 AUTH_TIMEOUT_SECONDS = 10
 CLOSE_UNAUTHORIZED = 4401  # custom close code: the client should log in again
+# The client pings every 25 s. A suspended phone sends nothing (and no close), so without
+# this it would stay "online" forever and never get a push. 2.5 pings = one may be lost.
+IDLE_TIMEOUT_SECONDS = 62.5
 
 
 def _load_user(user_id: int) -> User | None:
@@ -70,14 +73,18 @@ async def websocket_endpoint(ws: WebSocket):
     try:
         await ws.send_json({"type": "ready", "user_id": user.id})
         while True:
-            msg = await ws.receive_json()
+            try:
+                msg = await asyncio.wait_for(ws.receive_json(), IDLE_TIMEOUT_SECONDS)
+            except TimeoutError:
+                await ws.close()  # client reconnects if it is actually alive
+                break
             if not isinstance(msg, dict):
                 continue
             if msg.get("type") == "ping":
                 await ws.send_json({"type": "pong"})
             elif msg.get("type") == "typing":
                 await _relay_typing(user, msg)
-    except (WebSocketDisconnect, ValueError):
-        pass
+    except (WebSocketDisconnect, ValueError, RuntimeError):
+        pass  # RuntimeError: close() on a socket that is already dead
     finally:
         manager.remove(user.id, ws)
