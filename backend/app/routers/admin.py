@@ -246,6 +246,7 @@ def update_user(
     user = _other_user(db, user_id, me)
     if body.role is not None:
         user.role = body.role
+        channels.sync_radio(db, user)  # in/out of the organizers' Radio
     banning = body.is_banned is True and not user.is_banned
     if body.is_banned is not None:
         user.is_banned = body.is_banned

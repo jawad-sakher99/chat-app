@@ -137,7 +137,7 @@ def notification_for(db: Session, message: Message) -> dict:
         "title": f"{sender_name} @ {chat.name}" if chat.is_group else sender_name,
         "body": body,
         "chat_id": message.chat_id,
-        "url": f"/chats/{message.chat_id}",
+        "url": "/radio" if chat.kind == "radio" else f"/chats/{message.chat_id}",
         "tag": f"chat-{message.chat_id}",  # one notification per chat, updated in place
     }
 
@@ -414,7 +414,7 @@ def list_my_chats(me: User = Depends(get_current_user), db: Session = Depends(ge
         .join(ChatMember, (ChatMember.chat_id == Chat.id) & (ChatMember.user_id == me.id))
         .outerjoin(last_ids, last_ids.c.chat_id == Chat.id)
         .outerjoin(Message, Message.id == last_ids.c.last_id)
-        .where(Message.id.is_not(None) | Chat.kind.in_(("announcements", "team")))
+        .where(Message.id.is_not(None) | Chat.kind.in_(("announcements", "team", "radio")))
         .order_by((Chat.kind == "announcements").desc(), Message.id.desc().nulls_last())
     ).all()
     chats = [chat for chat, _ in rows]

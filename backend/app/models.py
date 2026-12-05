@@ -14,8 +14,8 @@ ORGANIZER_CODE_KEY = "organizer_invite_code"  # app_settings key
 # direct = 1-to-1, group = normal group (admins create), announcements = the one channel
 # everyone is in (organizers post), team = auto-created per team. The last two are
 # managed by the system: members can't rename, add people or leave.
-CHAT_KINDS = ("direct", "group", "announcements", "team")
-POSTING_ROLES = ("organizer", "admin")  # who may write in Announcements
+CHAT_KINDS = ("direct", "group", "announcements", "team", "radio")
+POSTING_ROLES = ("organizer", "admin")  # who may write in Announcements; Radio members
 AUDIENCES = ("all", "COCKPIT", "AUTONOMA", "organizers")  # who sees a schedule event
 
 
@@ -94,6 +94,8 @@ class Chat(Base):
             "uq_chats_announcements", "kind", unique=True,
             postgresql_where=text("kind = 'announcements'"),
         ),
+        # At most one Radio channel (organizers' walkie-talkie).
+        Index("uq_chats_radio", "kind", unique=True, postgresql_where=text("kind = 'radio'")),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

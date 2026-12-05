@@ -32,6 +32,7 @@ def main(email: str) -> None:
             db.add(user)
             channels.join_default_chats(db, user)
         user.role, user.team_id = "admin", None
+        channels.sync_radio(db, user)
 
         code = db.get(AppSetting, ORGANIZER_CODE_KEY)
         if code is None:
