@@ -16,6 +16,7 @@ ORGANIZER_CODE_KEY = "organizer_invite_code"  # app_settings key
 # managed by the system: members can't rename, add people or leave.
 CHAT_KINDS = ("direct", "group", "announcements", "team")
 POSTING_ROLES = ("organizer", "admin")  # who may write in Announcements
+AUDIENCES = ("all", "COCKPIT", "AUTONOMA", "organizers")  # who sees a schedule event
 
 
 class Team(Base):
@@ -185,6 +186,28 @@ class PushSubscription(Base):
     endpoint: Mapped[str] = mapped_column(Text, unique=True)  # push service URL for this device
     p256dh: Mapped[str] = mapped_column(String(200))  # browser's public key (payload encryption)
     auth: Mapped[str] = mapped_column(String(100))  # browser's auth secret
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class Event(Base):
+    """A schedule item (admin-editable). `audience` decides who sees it."""
+
+    __tablename__ = "events"
+    __table_args__ = (
+        CheckConstraint(f"audience IN {AUDIENCES}", name="ck_events_audience"),
+        CheckConstraint("ends_at IS NULL OR ends_at > starts_at", name="ck_events_times"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(100))
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    location: Mapped[str | None] = mapped_column(String(100))
+    audience: Mapped[str] = mapped_column(String(12), default="all", server_default="all")
+    # Push reminder 15 min before (P5.3) was sent. Reset when the start time changes.
+    reminder_sent: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

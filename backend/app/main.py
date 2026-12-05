@@ -1,16 +1,27 @@
+import asyncio
 import logging
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import settings
-from app.routers import admin, auth, chats, push, users, ws
+from app.reminders import reminder_loop
+from app.routers import admin, auth, chats, push, schedule, users, ws
 
 # Our own `app.*` loggers (e.g. push results) at INFO; uvicorn configures only its own.
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
-app = FastAPI(title="Diwan API")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    task = asyncio.create_task(reminder_loop())  # schedule reminders (P5.3)
+    yield
+    task.cancel()
+
+
+app = FastAPI(title="Diwan API", lifespan=lifespan)
 
 # Biggest allowed request (10 MB image + form overhead). Checked BEFORE the body is read:
 # otherwise Starlette spools any upload to disk first and only then do we see its size.
@@ -43,6 +54,7 @@ app.include_router(chats.router)
 app.include_router(ws.router)
 app.include_router(push.router)
 app.include_router(admin.router)
+app.include_router(schedule.router)
 
 
 @app.get("/health")

@@ -39,6 +39,10 @@ class ConnectionManager:
     def set_visible(self, ws: WebSocket, visible: bool) -> None:
         (self._hidden.discard if visible else self._hidden.add)(ws)
 
+    def online_user_ids(self) -> list[int]:
+        """Everyone with at least one open socket (visible or not)."""
+        return list(self._sockets)
+
     def is_online(self, user_id: int) -> bool:
         """True if the user has at least one open socket whose app is on screen."""
         return any(ws not in self._hidden for ws in self._sockets.get(user_id, ()))
