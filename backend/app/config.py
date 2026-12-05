@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 60 * 24 * 7  # 7 days
     cors_origins: list[str] = ["http://localhost:5173"]
 
+    # Email (Resend HTTP API). Without a key, emails are only written to the log (local dev).
+    resend_api_key: str = ""
+    email_from: str = "JAGP Diwan <noreply@jagp.live>"
+
     # S3-compatible object storage (local Garage, Backblaze B2 in production, AWS S3, ...)
     # The region must match the provider's (B2: the part of the endpoint like "us-east-005").
     s3_endpoint_url: str

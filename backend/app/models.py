@@ -52,6 +52,9 @@ class User(Base):
     team_id: Mapped[int | None] = mapped_column(
         ForeignKey("teams.id", ondelete="SET NULL"), index=True
     )
+    is_banned: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # Part of every login token. Bumping it (password reset) logs out all old sessions.
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
     # Profile. The UI shows display_name, falling back to username when it's empty.
     display_name: Mapped[str | None] = mapped_column(String(50))
@@ -60,6 +63,18 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class EmailOtp(Base):
+    """A 6-digit email code for sign-up or password reset. One active code per email+purpose."""
+
+    __tablename__ = "email_otps"
+
+    email: Mapped[str] = mapped_column(String(255), primary_key=True)
+    purpose: Mapped[str] = mapped_column(String(10), primary_key=True)  # "signup" | "reset"
+    code_hash: Mapped[str] = mapped_column(String(64))  # HMAC-SHA256, never the code itself
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class Chat(Base):
