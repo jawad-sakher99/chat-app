@@ -82,6 +82,8 @@ async def websocket_endpoint(ws: WebSocket):
                 continue
             if msg.get("type") == "ping":
                 await ws.send_json({"type": "pong"})
+            elif msg.get("type") == "visibility":
+                manager.set_visible(ws, msg.get("visible") is not False)
             elif msg.get("type") == "typing":
                 await _relay_typing(user, msg)
     except (WebSocketDisconnect, ValueError, RuntimeError):

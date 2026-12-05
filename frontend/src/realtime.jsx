@@ -48,6 +48,7 @@ export function RealtimeProvider({ children }) {
         if (event.type === 'ready') {
           attempt = 0
           setStatus('open')
+          reportVisibility()
           clearInterval(pingTimer)
           pingTimer = setInterval(() => ws.send(JSON.stringify({ type: 'ping' })), PING_EVERY_MS)
           if (everConnected) emit({ type: 'resync' })
@@ -73,8 +74,17 @@ export function RealtimeProvider({ children }) {
       }
     }
 
+    // Tell the server when the app goes to the background: a hidden tab counts as
+    // offline there, so the user also gets a push notification.
+    function reportVisibility() {
+      const ws = socketRef.current
+      if (ws?.readyState === WebSocket.OPEN)
+        ws.send(JSON.stringify({ type: 'visibility', visible: document.visibilityState === 'visible' }))
+    }
+
     // Reconnect right away when the network comes back or the app is reopened.
     const reconnectNow = () => {
+      reportVisibility()
       if (!socketRef.current && !stopped && document.visibilityState === 'visible') {
         attempt = 0
         connect()

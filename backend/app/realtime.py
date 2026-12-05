@@ -21,19 +21,27 @@ log = logging.getLogger(__name__)
 class ConnectionManager:
     def __init__(self) -> None:
         self._sockets: dict[int, set[WebSocket]] = defaultdict(set)
+        # Sockets whose tab/app is in the background: still get live events, but don't
+        # count as "online", so the user also gets a push.
+        self._hidden: set[WebSocket] = set()
 
     def add(self, user_id: int, ws: WebSocket) -> None:
         self._sockets[user_id].add(ws)
 
     def remove(self, user_id: int, ws: WebSocket) -> None:
+        self._hidden.discard(ws)
         sockets = self._sockets.get(user_id)
         if sockets:
             sockets.discard(ws)
             if not sockets:
                 del self._sockets[user_id]
 
+    def set_visible(self, ws: WebSocket, visible: bool) -> None:
+        (self._hidden.discard if visible else self._hidden.add)(ws)
+
     def is_online(self, user_id: int) -> bool:
-        return bool(self._sockets.get(user_id))
+        """True if the user has at least one open socket whose app is on screen."""
+        return any(ws not in self._hidden for ws in self._sockets.get(user_id, ()))
 
     async def send_to_users(self, user_ids: Iterable[int], event: dict) -> None:
         targets = [(uid, ws) for uid in set(user_ids) for ws in list(self._sockets.get(uid, ()))]
