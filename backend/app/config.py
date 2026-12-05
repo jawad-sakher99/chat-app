@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     # Railway: "X-Real-IP". Empty = use the TCP peer address (local dev, or behind
     # uvicorn --proxy-headers). Never point this at a header clients can set themselves.
     client_ip_header: str = ""
+    # Local profiling: SQL query count + timings per request (app/perf.py). Never in production.
+    perf_log: bool = False
 
     @field_validator("client_ip_header")
     @classmethod

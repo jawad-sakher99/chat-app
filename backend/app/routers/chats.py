@@ -3,9 +3,9 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
-from sqlalchemy import func, select
+from sqlalchemy import func, select, true
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app import storage
 from app.database import get_db
@@ -404,18 +404,19 @@ def list_my_chats(me: User = Depends(get_current_user), db: Session = Depends(ge
     Like WhatsApp, a DM or group appears only once it has a message; Announcements and
     team groups appear right away, even while still empty.
     """
-    last_ids = (
-        select(Message.chat_id, func.max(Message.id).label("last_id"))
-        .group_by(Message.chat_id)
-        .subquery()
+    # Last message of each of MY chats: one backward index lookup per chat (LATERAL ... LIMIT 1
+    # on ix_messages_chat_id_id), instead of grouping every message in the database.
+    last = aliased(
+        Message,
+        select(Message).where(Message.chat_id == Chat.id).order_by(Message.id.desc()).limit(1)
+        .lateral("last_message"),
     )
     rows = db.execute(
-        select(Chat, Message)
+        select(Chat, last)
         .join(ChatMember, (ChatMember.chat_id == Chat.id) & (ChatMember.user_id == me.id))
-        .outerjoin(last_ids, last_ids.c.chat_id == Chat.id)
-        .outerjoin(Message, Message.id == last_ids.c.last_id)
-        .where(Message.id.is_not(None) | Chat.kind.in_(("announcements", "team", "radio")))
-        .order_by((Chat.kind == "announcements").desc(), Message.id.desc().nulls_last())
+        .outerjoin(last, true())
+        .where(last.id.is_not(None) | Chat.kind.in_(("announcements", "team", "radio")))
+        .order_by((Chat.kind == "announcements").desc(), last.id.desc().nulls_last())
     ).all()
     chats = [chat for chat, _ in rows]
     return build_chat_outs(db, chats, me, {chat.id: msg for chat, msg in rows if msg})

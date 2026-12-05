@@ -136,7 +136,13 @@ class ChatMember(Base):
 class Message(Base):
     __tablename__ = "messages"
     # Loading a chat's history = "messages in chat X with id below Y, newest first".
-    __table_args__ = (Index("ix_messages_chat_id_id", "chat_id", "id"),)
+    __table_args__ = (
+        Index("ix_messages_chat_id_id", "chat_id", "id"),  # history pages, last message, unread
+        # Foreign keys: without these, deleting a user / a message scans the whole table.
+        Index("ix_messages_sender_id", "sender_id"),
+        Index("ix_messages_reply_to_id", "reply_to_id", postgresql_where=text("reply_to_id IS NOT NULL")),
+        Index("ix_messages_created_at", "created_at"),  # admin stats: today / last 14 days
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     chat_id: Mapped[int] = mapped_column(ForeignKey("chats.id", ondelete="CASCADE"))
@@ -170,7 +176,7 @@ class Reaction(Base):
         ForeignKey("messages.id", ondelete="CASCADE"), primary_key=True
     )
     user_id: Mapped[int] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True  # user delete
     )
     emoji: Mapped[str] = mapped_column(String(16))
     created_at: Mapped[datetime] = mapped_column(

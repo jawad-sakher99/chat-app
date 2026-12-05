@@ -6,7 +6,7 @@ Deleting any message is in chats.py (admins may delete any message there).
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, distinct, func, select
 from sqlalchemy.exc import IntegrityError
@@ -209,7 +209,10 @@ class UserUpdate(BaseModel):
 
 
 def _user_outs(db: Session, users: list[User]) -> list[AdminUserOut]:
-    with_push = set(db.scalars(select(distinct(PushSubscription.user_id))))
+    with_push = set(db.scalars(
+        select(distinct(PushSubscription.user_id))
+        .where(PushSubscription.user_id.in_([u.id for u in users]))
+    ))
     return [
         AdminUserOut(
             id=u.id, username=u.username, display_name=u.display_name, email=u.email,
@@ -230,8 +233,15 @@ def _other_user(db: Session, user_id: int, me: User) -> User:
 
 
 @router.get("/users", response_model=list[AdminUserOut])
-def list_users(db: Session = Depends(get_db)):
-    return _user_outs(db, db.scalars(select(User).order_by(User.created_at.desc())).all())
+def list_users(
+    limit: int = Query(default=500, ge=1, le=1000),  # bounded; well above JAGP's ~100 users
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+):
+    users = db.scalars(
+        select(User).order_by(User.created_at.desc(), User.id.desc()).limit(limit).offset(offset)
+    ).all()
+    return _user_outs(db, users)
 
 
 @router.patch("/users/{user_id}", response_model=AdminUserOut)

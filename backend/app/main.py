@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import settings
@@ -38,6 +39,14 @@ async def limit_body_size(request: Request, call_next):
             return JSONResponse({"detail": "File is too large"}, status_code=413)
     return await call_next(request)
 
+
+if settings.perf_log:  # local profiling only (app/perf.py)
+    from app import perf
+
+    perf.install(app)
+
+# JSON compresses ~5-8x: the chat list (every chat with its members) shrinks the most.
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 # Added after the size check, so CORS wraps it: browsers can then read the 413 error.
 app.add_middleware(
