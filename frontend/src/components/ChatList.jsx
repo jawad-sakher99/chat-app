@@ -71,6 +71,11 @@ export default function ChatList() {
           <strong>{displayName(user)}</strong>
         </Link>
         <div className="topbar-actions">
+          {user.role === 'admin' && (
+            <Link to="/admin" className="icon-btn" title="Admin" aria-label="Admin">
+              🛠️
+            </Link>
+          )}
           <Link to="/search" className="icon-btn" title="New chat" aria-label="New chat">
             💬
           </Link>

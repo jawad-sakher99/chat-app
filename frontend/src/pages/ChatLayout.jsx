@@ -2,6 +2,7 @@ import { useMatch } from 'react-router-dom'
 import ChatList from '../components/ChatList'
 import Conversation from '../components/Conversation'
 import GroupInfo from '../components/GroupInfo'
+import Admin from './Admin'
 import NewGroup from './NewGroup'
 import Profile from './Profile'
 import Search from './Search'
@@ -14,16 +15,20 @@ export default function ChatLayout() {
   const onSearch = useMatch('/search')
   const onNewGroup = useMatch('/new-group')
   const onProfile = useMatch('/profile')
+  const onAdmin = useMatch('/admin')
   const match = chatMatch ?? infoMatch
   const chatId = match ? Number(match.params.chatId) : null
 
   return (
-    <div className={`layout ${chatId ? 'chat-open' : ''}`}>
+    // Pages shown in the right panel (a chat, Admin) take the whole screen on mobile.
+    <div className={`layout ${chatId || onAdmin ? 'chat-open' : ''}`}>
       <aside className="sidebar">
         {onSearch ? <Search /> : onNewGroup ? <NewGroup /> : onProfile ? <Profile /> : <ChatList />}
       </aside>
       <main className="main-panel">
-        {infoMatch ? (
+        {onAdmin ? (
+          <Admin />
+        ) : infoMatch ? (
           <GroupInfo key={chatId} chatId={chatId} />
         ) : chatId ? (
           // key: switching chats starts a fresh conversation component (no leftover state).

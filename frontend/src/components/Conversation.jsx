@@ -413,6 +413,8 @@ export default function Conversation({ chatId }) {
       const age = Date.now() - new Date(m.created_at).getTime()
       if (m.kind === 'text' && age < EDIT_WINDOW_MS) actions.push({ id: 'edit', label: 'Edit' })
       actions.push({ id: 'delete', label: 'Delete', danger: true })
+    } else if (user.role === 'admin' && m.kind !== 'system') {
+      actions.push({ id: 'delete', label: 'Delete (admin)', danger: true }) // moderation
     }
     return actions
   }

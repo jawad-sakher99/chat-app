@@ -42,6 +42,7 @@ export default function App() {
             <Route path="/search" element={null} />
             <Route path="/new-group" element={null} />
             <Route path="/profile" element={null} />
+            <Route path="/admin" element={null} />
             <Route path="/chats/:chatId" element={null} />
             <Route path="/chats/:chatId/info" element={null} />
           </Route>
