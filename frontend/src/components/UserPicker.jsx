@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../api'
 import Avatar, { displayName } from './Avatar'
 
-const DEBOUNCE_MS = 300
+const DEBOUNCE_MS = 250
 
 // Search box + results list, shared by "New chat", "New group" and "Add members".
 //   onPick(user)    called when a result is tapped
@@ -59,8 +59,8 @@ export default function UserPicker({
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search by username"
-          aria-label="Search by username"
+          placeholder="Search by name, username or team"
+          aria-label="Search people by name, username or team"
           autoFocus={autoFocus}
           autoComplete="off"
           spellCheck="false"
@@ -68,11 +68,11 @@ export default function UserPicker({
       </div>
 
       <div className="search-results" aria-live="polite">
-        {status === 'idle' && <p className="search-hint">Type a username to find friends.</p>}
-        {status === 'loading' && results.length === 0 && <p className="search-hint">Searching…</p>}
+        {status === 'idle' && <p className="search-hint">Type a name, username or team.</p>}
+        {status === 'loading' && <p className="search-hint search-status">Searching…</p>}
         {status === 'error' && <p className="auth-error">{error}</p>}
         {status === 'done' && results.length === 0 && (
-          <p className="search-hint">No users found for “{term}”.</p>
+          <p className="search-hint">No people found for “{term}”.</p>
         )}
 
         {results.length > 0 && (
@@ -97,7 +97,8 @@ export default function UserPicker({
                         ) : (
                           <>
                             @{u.username}
-                            {u.bio && <> · {u.bio}</>}
+                            {u.team_name && <> · {u.team_name}</>}
+                            {u.role !== 'participant' && <span className="role-tag">{u.role}</span>}
                           </>
                         )}
                       </span>
