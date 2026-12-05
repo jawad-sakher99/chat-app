@@ -8,7 +8,7 @@ from starlette.concurrency import run_in_threadpool
 from app.database import SessionLocal
 from app.models import ChatMember, User
 from app.realtime import manager
-from app.security import decode_access_token
+from app.deps import user_for_token
 
 router = APIRouter()
 
@@ -19,9 +19,9 @@ CLOSE_UNAUTHORIZED = 4401  # custom close code: the client should log in again
 IDLE_TIMEOUT_SECONDS = 62.5
 
 
-def _load_user(user_id: int) -> User | None:
+def _load_user(token: str) -> User | None:
     with SessionLocal() as db:
-        return db.get(User, user_id)
+        return user_for_token(db, token)
 
 
 def _members_if_member(chat_id: int, user_id: int) -> list[int] | None:
@@ -55,10 +55,7 @@ async def _authenticate(ws: WebSocket) -> User | None:
         return None
     if not isinstance(msg, dict) or msg.get("type") != "auth":
         return None
-    user_id = decode_access_token(str(msg.get("token", "")))
-    if user_id is None:
-        return None
-    return await run_in_threadpool(_load_user, user_id)
+    return await run_in_threadpool(_load_user, str(msg.get("token", "")))
 
 
 @router.websocket("/ws")

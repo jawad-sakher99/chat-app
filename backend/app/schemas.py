@@ -3,24 +3,56 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
-class SignupRequest(BaseModel):
+def _lower(v):
+    return v.strip().lower() if isinstance(v, str) else v
+
+
+def _check_password(v: str) -> str:
+    # bcrypt only uses the first 72 bytes and bcrypt>=5 rejects longer input.
+    if len(v.encode("utf-8")) > 72:
+        raise ValueError("Password is too long (max 72 bytes)")
+    return v
+
+
+class SignupStart(BaseModel):
+    """Step 1: invite code + email -> we email a 6-digit code."""
+
+    invite_code: str = Field(max_length=20)
     email: EmailStr
-    # Lowercase letters, digits, underscore; used later for "find users by username".
+    _norm = field_validator("email", mode="before")(_lower)
+
+
+class SignupVerify(SignupStart):
+    """Step 2: the emailed code -> a short-lived signup token."""
+
+    code: str = Field(max_length=10)
+
+
+class SignupVerified(BaseModel):
+    signup_token: str
+
+
+class SignupComplete(BaseModel):
+    """Step 3: create the account."""
+
+    signup_token: str
+    # Lowercase letters, digits, underscore; used for "find users by username".
     username: str = Field(min_length=3, max_length=30, pattern=r"^[a-z0-9_]+$")
+    display_name: str | None = Field(default=None, max_length=50)
     password: str = Field(min_length=8)
+    _norm = field_validator("username", mode="before")(_lower)
+    _pw = field_validator("password")(_check_password)
 
-    @field_validator("email", "username", mode="before")
-    @classmethod
-    def normalize(cls, v: str) -> str:
-        return v.strip().lower() if isinstance(v, str) else v
 
-    @field_validator("password")
-    @classmethod
-    def bcrypt_limit(cls, v: str) -> str:
-        # bcrypt only uses the first 72 bytes and bcrypt>=5 rejects longer input.
-        if len(v.encode("utf-8")) > 72:
-            raise ValueError("Password is too long (max 72 bytes)")
-        return v
+class PasswordForgot(BaseModel):
+    email: EmailStr
+    _norm = field_validator("email", mode="before")(_lower)
+
+
+class PasswordReset(PasswordForgot):
+    code: str = Field(max_length=10)
+    password: str = Field(min_length=8)
+    _pw = field_validator("password")(_check_password)
 
 
 class LoginRequest(BaseModel):

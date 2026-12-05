@@ -32,20 +32,45 @@ def normalize_invite_code(code: str) -> str:
     return "".join(c for c in code.upper() if c.isalnum())
 
 
-def create_access_token(user_id: int) -> str:
-    expire = datetime.now(timezone.utc) + timedelta(
-        minutes=settings.access_token_expire_minutes
-    )
-    payload = {"sub": str(user_id), "exp": expire}
+def _encode(payload: dict, minutes: int) -> str:
+    payload["exp"] = datetime.now(timezone.utc) + timedelta(minutes=minutes)
     return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
 
 
-def decode_access_token(token: str) -> int | None:
-    """Return the user id inside a valid token, or None if invalid/expired."""
+def _decode(token: str) -> dict | None:
     try:
-        payload = jwt.decode(
-            token, settings.jwt_secret, algorithms=[settings.jwt_algorithm]
-        )
-        return int(payload["sub"])
-    except (jwt.PyJWTError, KeyError, ValueError):
+        return jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
+    except jwt.PyJWTError:
         return None
+
+
+def create_access_token(user) -> str:
+    # "ver" = user.token_version: a password reset bumps it, so older tokens stop working.
+    payload = {"sub": str(user.id), "ver": user.token_version, "typ": "access"}
+    return _encode(payload, settings.access_token_expire_minutes)
+
+
+def decode_access_token(token: str) -> tuple[int, int] | None:
+    """(user id, token version) of a valid login token, or None if invalid/expired."""
+    p = _decode(token)
+    # Tokens from before roles had no typ/ver: treat them as version 0 login tokens.
+    if p is None or p.get("typ", "access") != "access":
+        return None
+    try:
+        return int(p["sub"]), int(p.get("ver", 0))
+    except (KeyError, ValueError):
+        return None
+
+
+SIGNUP_TOKEN_MINUTES = 30
+
+
+def create_signup_token(email: str, role: str, team_id: int | None) -> str:
+    """Proof that this email was verified with an OTP for this invite (role/team)."""
+    payload = {"sub": email, "role": role, "team_id": team_id, "typ": "signup"}
+    return _encode(payload, SIGNUP_TOKEN_MINUTES)
+
+
+def decode_signup_token(token: str) -> dict | None:
+    p = _decode(token)
+    return p if p is not None and p.get("typ") == "signup" else None
