@@ -1229,7 +1229,8 @@ a.chat-row.active {
   font-size: 0.8rem;
   color: var(--text-muted);
 }
-.notif-text .notif-error {
+.notif-text .notif-error,
+.push-banner .notif-error {
   color: var(--danger);
 }
 .switch {

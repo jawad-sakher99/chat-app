@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { chatAvatarUser, chatTitle, messagePreview, typingLabel, useChats } from '../chats'
-import { disablePush, enablePush, pushStatus } from '../push'
+import { disablePush, enablePush, isInstalled, isIos, pushStatus } from '../push'
 import { useRealtime } from '../realtime'
 import { listTime } from '../time'
 import Avatar, { displayName } from './Avatar'
@@ -13,7 +13,8 @@ export default function ChatList() {
   const { user, logout } = useAuth()
   const { chats, error, typing } = useChats()
   const { status } = useRealtime()
-  const [askPush, setAskPush] = useState(false)
+  const [askPush, setAskPush] = useState(null) // null | 'off' (can turn on) | 'ios' (must install first)
+  const [pushError, setPushError] = useState('')
 
   // One gentle prompt to turn on notifications (until enabled or dismissed).
   useEffect(() => {
@@ -24,11 +25,13 @@ export default function ChatList() {
       /* storage blocked */
     }
     if (dismissed) return
-    pushStatus().then((s) => setAskPush(s === 'off'), () => {})
+    // iPhone Safari has no push at all until the app is on the Home Screen.
+    if (isIos() && !isInstalled()) return setAskPush('ios')
+    pushStatus().then((s) => setAskPush(s === 'off' ? 'off' : null), () => {})
   }, [])
 
   function dismissPush() {
-    setAskPush(false)
+    setAskPush(null)
     try {
       localStorage.setItem('push-prompt-dismissed', '1')
     } catch {
@@ -36,13 +39,15 @@ export default function ChatList() {
     }
   }
 
+  // Must run from a tap: iOS only shows the permission prompt after a user gesture.
   async function turnOnPush() {
+    setPushError('')
     try {
       await enablePush()
-    } catch {
-      /* the Profile page shows details if it failed */
+      dismissPush()
+    } catch (err) {
+      setPushError(err.message || 'Could not turn on notifications.')
     }
-    dismissPush()
   }
 
   async function onLogout() {
@@ -76,10 +81,22 @@ export default function ChatList() {
       )}
       {askPush && (
         <div className="push-banner" role="status">
-          <span>🔔 Get notified about new messages when the app is closed.</span>
-          <button type="button" className="text-btn" onClick={turnOnPush}>
-            Turn on
-          </button>
+          {askPush === 'ios' ? (
+            <span>
+              🔔 To get notifications on iPhone: tap Share → “Add to Home Screen”, then open the
+              app from your Home Screen.
+            </span>
+          ) : (
+            <>
+              <span>
+                🔔 Get notified about new messages when the app is closed.
+                {pushError && <small className="notif-error"> {pushError}</small>}
+              </span>
+              <button type="button" className="text-btn" onClick={turnOnPush}>
+                Turn on
+              </button>
+            </>
+          )}
           <button type="button" className="icon-btn" onClick={dismissPush} aria-label="Not now">
             ✕
           </button>
