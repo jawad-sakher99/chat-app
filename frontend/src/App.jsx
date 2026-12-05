@@ -45,8 +45,9 @@ export default function App() {
             <Route path="/chats/:chatId" element={null} />
             <Route path="/chats/:chatId/info" element={null} />
           </Route>
-          <Route path="/login" element={<GuestOnly><AuthPage mode="login" /></GuestOnly>} />
-          <Route path="/signup" element={<GuestOnly><AuthPage mode="signup" /></GuestOnly>} />
+          <Route path="/login" element={<GuestOnly><AuthPage key="login" mode="login" /></GuestOnly>} />
+          <Route path="/signup" element={<GuestOnly><AuthPage key="signup" mode="signup" /></GuestOnly>} />
+          <Route path="/forgot" element={<GuestOnly><AuthPage key="forgot" mode="forgot" /></GuestOnly>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

@@ -23,13 +23,9 @@ export function AuthProvider({ children }) {
     setUser(user)
   }
 
-  const login = async (email, password) =>
-    handleAuth(await api('/auth/login', { method: 'POST', body: { email, password } }))
-
-  const signup = async (email, username, password) =>
-    handleAuth(
-      await api('/auth/signup', { method: 'POST', body: { email, username, password } }),
-    )
+  // Any endpoint that answers with {access_token, user}: sign-up, password reset, login.
+  const authWith = async (path, body) => handleAuth(await api(path, { method: 'POST', body }))
+  const login = (email, password) => authWith('/auth/login', { email, password })
 
   // Stable identity (useCallback): the WebSocket effect depends on it and must not
   // reconnect every time the user object changes.
@@ -40,7 +36,7 @@ export function AuthProvider({ children }) {
 
   return (
     // setUser is exposed so the profile page can update the user after edits.
-    <AuthContext.Provider value={{ user, setUser, loading, login, signup, logout }}>
+    <AuthContext.Provider value={{ user, setUser, loading, login, authWith, logout }}>
       {children}
     </AuthContext.Provider>
   )
