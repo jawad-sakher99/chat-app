@@ -10,6 +10,7 @@ the HTTP response that created the message.
 import json
 import logging
 from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlsplit
 
 from pywebpush import WebPushException, webpush
 from sqlalchemy import delete, select
@@ -34,8 +35,10 @@ def _send_now(user_ids: list[int], payload: dict) -> int:
         subs = db.scalars(
             select(PushSubscription).where(PushSubscription.user_id.in_(user_ids))
         ).all()
+        log.info("Push to users %s: %d subscription(s)", user_ids, len(subs))
         sent, expired = 0, []
         for sub in subs:
+            host = urlsplit(sub.endpoint).hostname  # log the push service, not the secret URL
             try:
                 webpush(
                     subscription_info={
@@ -50,13 +53,15 @@ def _send_now(user_ids: list[int], payload: dict) -> int:
                 )
                 sent += 1
             except WebPushException as e:
-                status = e.response.status_code if e.response is not None else None
+                resp = e.response
+                status = resp.status_code if resp is not None else None
+                body = resp.text[:300] if resp is not None else str(e)
+                log.warning("Push failed: sub %s (%s) status %s: %s", sub.id, host, status, body)
                 if status in (404, 410):  # unsubscribed / expired: forget this device
                     expired.append(sub.id)
-                else:
-                    log.warning("Push failed (%s) for subscription %s", status, sub.id)
             except Exception:
-                log.warning("Push failed for subscription %s", sub.id, exc_info=True)
+                log.warning("Push failed: sub %s (%s)", sub.id, host, exc_info=True)
+        log.info("Push result: %d/%d sent, %d expired removed", sent, len(subs), len(expired))
         if expired:
             db.execute(delete(PushSubscription).where(PushSubscription.id.in_(expired)))
             db.commit()
