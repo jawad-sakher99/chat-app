@@ -130,16 +130,16 @@ def signup(body: SignupComplete, request: Request, db: Session = Depends(get_db)
 @router.post("/login", response_model=TokenResponse)
 def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)):
     ratelimit.limit(request, "login", 10, 60)
-    # Only FAILED logins count per email, so others can't lock you out by spamming
-    # logins with your address unless they also guess wrong 10 times in 10 minutes.
+    # Per email, only FAILED logins count, so nobody can lock you out by sending logins
+    # with your address. The attempt is counted BEFORE the (slow) bcrypt check and given
+    # back on success: checking first would let a burst of parallel guesses all slip through.
     fail_key = f"login-fail:{body.email}"
-    if ratelimit.full(fail_key, 10, TEN_MIN):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts. Wait a few minutes and try again.")
+    ratelimit.limit(request, "login-fail", 10, TEN_MIN, who=body.email)
     user = db.scalar(select(User).where(User.email == body.email))
     # Same error for "no such user" and "wrong password", so emails can't be probed.
     if user is None or not verify_password(body.password, user.password_hash):
-        ratelimit.hit(fail_key, 10, TEN_MIN)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
+    ratelimit.undo(fail_key)
     if user.is_banned:
         raise HTTPException(status.HTTP_403_FORBIDDEN, BANNED)
     return _logged_in(user)

@@ -31,10 +31,12 @@ def hit(key: str, limit: int, window: float) -> bool:
         return True
 
 
-def full(key: str, limit: int, window: float) -> bool:
-    """True if `key` already used up its limit (checks without counting an attempt)."""
+def undo(key: str) -> None:
+    """Give back the newest attempt recorded for `key` (e.g. the login turned out correct)."""
     with _lock:
-        return len(_recent(key, window)) >= limit
+        q = _hits.get(key)
+        if q:
+            q.pop()
 
 
 def limit(request: Request, name: str, max_hits: int, window: float, who: str | None = None) -> None:
