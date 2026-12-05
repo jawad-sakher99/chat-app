@@ -12,7 +12,7 @@ export default defineConfig({
       strategies: 'injectManifest',
       srcDir: 'src',
       filename: 'sw.js',
-      includeAssets: ['favicon-64.png', 'apple-touch-icon.png'],
+      includeAssets: ['favicon-64.png', 'apple-touch-icon.png', 'logo.svg', 'logo-mark.svg'],
       manifest: {
         name: 'JAGP Diwan',
         short_name: 'Diwan',

@@ -64,31 +64,32 @@ button {
   font-size: 0.9rem;
 }
 
-/* Logo (text placeholder) */
+/* Logo: wordmark image + small "JAGP 2027" */
 .logo {
   display: inline-flex;
-  flex-direction: column;
-  line-height: 1.05;
+  align-items: center;
+  gap: 8px;
   font-family: var(--font-head);
+}
+.logo-mark {
+  display: block;
+  height: 36px;
+  width: auto;
 }
 .logo-jagp {
   font-size: 0.65rem;
   letter-spacing: 0.25em;
   color: var(--text-muted);
 }
-.logo-name {
-  font-size: 1.4rem;
-  font-weight: 700;
-  color: var(--text);
-}
 .logo-big {
-  align-items: center;
+  flex-direction: column;
+  gap: 4px;
+}
+.logo-big .logo-mark {
+  height: 96px;
 }
 .logo-big .logo-jagp {
   font-size: 0.8rem;
-}
-.logo-big .logo-name {
-  font-size: 2.4rem;
 }
 
 /* Start lights: red one by one while connecting, all green when connected */
