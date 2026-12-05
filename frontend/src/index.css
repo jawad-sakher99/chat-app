@@ -1483,3 +1483,83 @@ a.chat-row.active {
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
+
+/* Schedule */
+.header-action {
+  margin-left: auto;
+}
+.schedule-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.schedule-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+.schedule-form input,
+.schedule-form select {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.schedule-form .primary-btn {
+  width: auto;
+  padding: 8px 18px;
+}
+.schedule-day-title {
+  margin: 8px 0 6px;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+.schedule-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.schedule-item {
+  display: flex;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.schedule-item.is-now {
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.schedule-item.is-past {
+  opacity: 0.55;
+}
+.schedule-time {
+  display: flex;
+  flex-direction: column;
+  min-width: 48px;
+  font-variant-numeric: tabular-nums;
+}
+.schedule-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+}
+.live-badge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}

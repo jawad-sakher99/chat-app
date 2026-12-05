@@ -5,6 +5,7 @@ import GroupInfo from '../components/GroupInfo'
 import Admin from './Admin'
 import NewGroup from './NewGroup'
 import Profile from './Profile'
+import Schedule from './Schedule'
 import Search from './Search'
 
 // WhatsApp layout: left panel (chat list / search / profile) + right panel (conversation).
@@ -16,18 +17,21 @@ export default function ChatLayout() {
   const onNewGroup = useMatch('/new-group')
   const onProfile = useMatch('/profile')
   const onAdmin = useMatch('/admin')
+  const onSchedule = useMatch('/schedule')
   const match = chatMatch ?? infoMatch
   const chatId = match ? Number(match.params.chatId) : null
 
   return (
-    // Pages shown in the right panel (a chat, Admin) take the whole screen on mobile.
-    <div className={`layout ${chatId || onAdmin ? 'chat-open' : ''}`}>
+    // Pages shown in the right panel (a chat, Admin, Schedule) take the whole screen on mobile.
+    <div className={`layout ${chatId || onAdmin || onSchedule ? 'chat-open' : ''}`}>
       <aside className="sidebar">
         {onSearch ? <Search /> : onNewGroup ? <NewGroup /> : onProfile ? <Profile /> : <ChatList />}
       </aside>
       <main className="main-panel">
         {onAdmin ? (
           <Admin />
+        ) : onSchedule ? (
+          <Schedule />
         ) : infoMatch ? (
           <GroupInfo key={chatId} chatId={chatId} />
         ) : chatId ? (
