@@ -89,6 +89,7 @@ def signup_start(body: SignupStart, request: Request, db: Session = Depends(get_
 @router.post("/signup/verify", response_model=SignupVerified)
 def signup_verify(body: SignupVerify, request: Request, db: Session = Depends(get_db)):
     ratelimit.limit(request, "signup-verify", 20, TEN_MIN)
+    ratelimit.limit(request, "verify-email", 10, TEN_MIN, who=body.email)
     role, team_id = _resolve_invite(db, body.invite_code)
     otp.verify(db, body.email, "signup", body.code)
     return SignupVerified(signup_token=create_signup_token(body.email, role, team_id))
@@ -129,10 +130,15 @@ def signup(body: SignupComplete, request: Request, db: Session = Depends(get_db)
 @router.post("/login", response_model=TokenResponse)
 def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)):
     ratelimit.limit(request, "login", 10, 60)
-    ratelimit.limit(request, "login-email", 10, TEN_MIN, who=body.email)
+    # Only FAILED logins count per email, so others can't lock you out by spamming
+    # logins with your address unless they also guess wrong 10 times in 10 minutes.
+    fail_key = f"login-fail:{body.email}"
+    if ratelimit.full(fail_key, 10, TEN_MIN):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts. Wait a few minutes and try again.")
     user = db.scalar(select(User).where(User.email == body.email))
     # Same error for "no such user" and "wrong password", so emails can't be probed.
     if user is None or not verify_password(body.password, user.password_hash):
+        ratelimit.hit(fail_key, 10, TEN_MIN)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
     if user.is_banned:
         raise HTTPException(status.HTTP_403_FORBIDDEN, BANNED)
@@ -152,6 +158,7 @@ def password_forgot(body: PasswordForgot, request: Request, db: Session = Depend
 @router.post("/password/reset", response_model=TokenResponse)
 def password_reset(body: PasswordReset, request: Request, db: Session = Depends(get_db)):
     ratelimit.limit(request, "reset", 20, TEN_MIN)
+    ratelimit.limit(request, "reset-email", 10, TEN_MIN, who=body.email)
     otp.verify(db, body.email, "reset", body.code)
     user = db.scalar(select(User).where(User.email == body.email))
     if user is None:  # deleted after the code was sent

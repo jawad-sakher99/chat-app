@@ -39,7 +39,9 @@ def issue(db: Session, email: str, purpose: str) -> str:
 
 def verify(db: Session, email: str, purpose: str, code: str) -> None:
     """Use up the code, or raise 400 with a message the user can act on."""
-    row = db.get(EmailOtp, (email, purpose))
+    # Row lock: parallel wrong guesses must queue up, or they'd all read attempts=0
+    # and the 5-try limit would not hold.
+    row = db.get(EmailOtp, (email, purpose), with_for_update=True)
     if row is None or row.expires_at <= datetime.now(timezone.utc):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Code expired. Ask for a new one.")
     if not hmac.compare_digest(row.code_hash, _hash(email, purpose, code.strip())):
