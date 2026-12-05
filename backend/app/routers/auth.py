@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import otp, ratelimit
+from app import channels, otp, ratelimit
 from app.database import get_db
 from app.deps import get_current_user
 from app.mailer import EmailError, send_email
@@ -119,6 +119,7 @@ def signup(body: SignupComplete, request: Request, db: Session = Depends(get_db)
     )
     db.add(user)
     try:
+        channels.join_default_chats(db, user)
         db.commit()
     except IntegrityError:  # two signups raced for the same email/username
         db.rollback()

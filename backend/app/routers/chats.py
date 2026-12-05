@@ -10,9 +10,9 @@ from sqlalchemy.orm import Session
 from app import storage
 from app.database import get_db
 from app.audio import MAX_VOICE_BYTES, MAX_VOICE_MS, InvalidAudio, detect_audio
-from app.deps import get_current_user
+from app.deps import get_current_user, require_role
 from app.images import InvalidImage, make_chat_image
-from app.models import Chat, ChatMember, Message, Reaction, User
+from app.models import POSTING_ROLES, Chat, ChatMember, Message, Reaction, User
 from app.push import send_push
 from app.realtime import manager, publish
 from app.schemas import (
@@ -49,6 +49,14 @@ def get_member_chat(db: Session, chat_id: int, user: User) -> Chat:
     )
     if chat is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Chat not found")
+    return chat
+
+
+def get_postable_chat(db: Session, chat_id: int, user: User) -> Chat:
+    """A chat I'm in AND may write to: only organizers/admins post in Announcements."""
+    chat = get_member_chat(db, chat_id, user)
+    if chat.kind == "announcements" and user.role not in POSTING_ROLES:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only organizers can post announcements")
     return chat
 
 
@@ -214,6 +222,7 @@ def build_chat_outs(
             ChatOut(
                 id=c.id,
                 is_group=c.is_group,
+                kind=c.kind,
                 name=c.name,
                 other_user=None if c.is_group else other,
                 members=member_outs,
@@ -237,6 +246,8 @@ def get_member_group(db: Session, chat_id: int, user: User) -> Chat:
     chat = get_member_chat(db, chat_id, user)
     if not chat.is_group:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "This is not a group chat")
+    if chat.kind != "group":  # Announcements / team groups are managed by the system
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This chat is managed by the organizers")
     return chat
 
 
@@ -268,7 +279,7 @@ def open_direct_chat(
     chat = db.scalar(select(Chat).where(Chat.direct_key == key))
     if chat is None:
         try:
-            chat = Chat(is_group=False, direct_key=key)
+            chat = Chat(is_group=False, kind="direct", direct_key=key)
             db.add(chat)
             db.flush()  # sends the INSERT now, so we get chat.id
             db.add_all(
@@ -285,13 +296,13 @@ def open_direct_chat(
 @router.post("/group", response_model=ChatOut, status_code=status.HTTP_201_CREATED)
 def create_group(
     body: GroupCreate,
-    me: User = Depends(get_current_user),
+    me: User = Depends(require_role("admin")),  # JAGP decision: only admins create groups
     db: Session = Depends(get_db),
 ):
     others = [u for u in load_users(db, body.member_ids) if u.id != me.id]
     if not others:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Add at least one other person")
-    chat = Chat(is_group=True, name=body.name)
+    chat = Chat(is_group=True, kind="group", name=body.name)
     db.add(chat)
     db.flush()
     db.add_all([ChatMember(chat_id=chat.id, user_id=u.id) for u in [me, *others]])
@@ -388,9 +399,10 @@ def mark_read(
 
 @router.get("", response_model=list[ChatOut])
 def list_my_chats(me: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """My chats that have at least one message, most recent activity first.
+    """My chats, Announcements first, then most recent activity first.
 
-    (Like WhatsApp: opening a chat without writing doesn't make it appear for anyone.)
+    Like WhatsApp, a DM or group appears only once it has a message; Announcements and
+    team groups appear right away, even while still empty.
     """
     last_ids = (
         select(Message.chat_id, func.max(Message.id).label("last_id"))
@@ -400,12 +412,13 @@ def list_my_chats(me: User = Depends(get_current_user), db: Session = Depends(ge
     rows = db.execute(
         select(Chat, Message)
         .join(ChatMember, (ChatMember.chat_id == Chat.id) & (ChatMember.user_id == me.id))
-        .join(last_ids, last_ids.c.chat_id == Chat.id)
-        .join(Message, Message.id == last_ids.c.last_id)
-        .order_by(Message.id.desc())
+        .outerjoin(last_ids, last_ids.c.chat_id == Chat.id)
+        .outerjoin(Message, Message.id == last_ids.c.last_id)
+        .where(Message.id.is_not(None) | Chat.kind.in_(("announcements", "team")))
+        .order_by((Chat.kind == "announcements").desc(), Message.id.desc().nulls_last())
     ).all()
     chats = [chat for chat, _ in rows]
-    return build_chat_outs(db, chats, me, {chat.id: msg for chat, msg in rows})
+    return build_chat_outs(db, chats, me, {chat.id: msg for chat, msg in rows if msg})
 
 
 @router.get("/{chat_id}", response_model=ChatOut)
@@ -441,7 +454,7 @@ def send_message(
     me: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    get_member_chat(db, chat_id, me)
+    get_postable_chat(db, chat_id, me)
     check_reply_target(db, chat_id, body.reply_to_id)
     message = Message(
         chat_id=chat_id, sender_id=me.id, text=body.text, reply_to_id=body.reply_to_id
@@ -476,7 +489,7 @@ def send_image(
     db: Session = Depends(get_db),
 ):
     """Send a photo (with optional caption). Stored resized as WebP, metadata stripped."""
-    get_member_chat(db, chat_id, me)
+    get_postable_chat(db, chat_id, me)
     check_reply_target(db, chat_id, reply_to_id)
     data = file.file.read(MAX_IMAGE_BYTES + 1)
     if len(data) > MAX_IMAGE_BYTES:
@@ -519,7 +532,7 @@ def send_voice(
     db: Session = Depends(get_db),
 ):
     """Send a voice note recorded in the browser (stored as-is after a format check)."""
-    get_member_chat(db, chat_id, me)
+    get_postable_chat(db, chat_id, me)
     check_reply_target(db, chat_id, reply_to_id)
     data = file.file.read(MAX_VOICE_BYTES + 1)
     if len(data) > MAX_VOICE_BYTES:
@@ -668,7 +681,7 @@ def forward_message(
         or original.deleted_at is not None
     ):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Message not found")
-    targets = [get_member_chat(db, target_id, me) for target_id in dict.fromkeys(body.chat_ids)]
+    targets = [get_postable_chat(db, target_id, me) for target_id in dict.fromkeys(body.chat_ids)]
     copies = [
         Message(
             chat_id=target.id,

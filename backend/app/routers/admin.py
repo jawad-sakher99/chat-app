@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app import channels
 from app.database import get_db
 from app.deps import require_role
 from app.models import ORGANIZER_CODE_KEY, TIERS, AppSetting, Team
@@ -17,7 +18,7 @@ router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(requir
 
 
 class TeamCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=60)
+    name: str = Field(min_length=1, max_length=50)  # also the team group's name (max 50)
     number: int = Field(ge=0, le=9999)
     tier: str = Field(pattern=f"^({'|'.join(TIERS)})$")
 
@@ -42,6 +43,8 @@ def create_team(body: TeamCreate, db: Session = Depends(get_db)):
     team = Team(name=body.name.strip(), number=body.number, tier=body.tier, invite_code=new_invite_code())
     db.add(team)
     try:
+        db.flush()  # get team.id (and hit the unique name/number check) before the chat
+        channels.create_team_chat(db, team)
         db.commit()
     except IntegrityError:
         db.rollback()

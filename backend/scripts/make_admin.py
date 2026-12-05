@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # so `import ap
 
 from sqlalchemy import select  # noqa: E402
 
+from app import channels  # noqa: E402
 from app.database import SessionLocal  # noqa: E402
 from app.models import ORGANIZER_CODE_KEY, AppSetting, User  # noqa: E402
 from app.security import hash_password, new_invite_code  # noqa: E402
@@ -29,6 +30,7 @@ def main(email: str) -> None:
                 sys.exit("Password too short.")
             user = User(email=email, username=username, password_hash=hash_password(password))
             db.add(user)
+            channels.join_default_chats(db, user)
         user.role, user.team_id = "admin", None
 
         code = db.get(AppSetting, ORGANIZER_CODE_KEY)

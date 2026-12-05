@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from sqlalchemy import (
-    Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, func,
+    Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, func, text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -11,6 +11,11 @@ from app.database import Base
 ROLES = ("participant", "organizer", "admin")
 TIERS = ("COCKPIT", "AUTONOMA")
 ORGANIZER_CODE_KEY = "organizer_invite_code"  # app_settings key
+# direct = 1-to-1, group = normal group (admins create), announcements = the one channel
+# everyone is in (organizers post), team = auto-created per team. The last two are
+# managed by the system: members can't rename, add people or leave.
+CHAT_KINDS = ("direct", "group", "announcements", "team")
+POSTING_ROLES = ("organizer", "admin")  # who may write in Announcements
 
 
 class Team(Base):
@@ -78,12 +83,25 @@ class EmailOtp(Base):
 
 
 class Chat(Base):
-    """A conversation. 1-to-1 chats have exactly two members; groups come in feature 5."""
+    """A conversation. 1-to-1 chats have exactly two members; all other kinds are groups."""
 
     __tablename__ = "chats"
+    __table_args__ = (
+        CheckConstraint(f"kind IN {CHAT_KINDS}", name="ck_chats_kind"),
+        # At most one Announcements channel.
+        Index(
+            "uq_chats_announcements", "kind", unique=True,
+            postgresql_where=text("kind = 'announcements'"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     is_group: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    kind: Mapped[str] = mapped_column(String(15), default="direct", server_default="direct")
+    # Team groups only: one chat per team. SET NULL: deleting a team keeps its history.
+    team_id: Mapped[int | None] = mapped_column(
+        ForeignKey("teams.id", ondelete="SET NULL"), unique=True
+    )
     name: Mapped[str | None] = mapped_column(String(50))  # groups only
     # For 1-to-1 chats: "<smaller user id>:<bigger user id>". The unique constraint
     # guarantees one chat per pair, even if both people start it at the same moment.
