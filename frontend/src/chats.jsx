@@ -134,9 +134,10 @@ export const chatTitle = (chat) =>
 // JAGP chat rules (the server enforces them too; this only hides what wouldn't work).
 // Announcements: only organizers/admins post. Announcements + team groups are managed
 // by the system (no rename / add / leave).
+export const isOrganizer = (user) => ['organizer', 'admin'].includes(user.role)
 export const canPost = (chat, user) =>
-  chat.kind !== 'announcements' || ['organizer', 'admin'].includes(user.role)
-export const isManaged = (chat) => chat.kind === 'announcements' || chat.kind === 'team'
+  chat.kind === 'radio' ? false : chat.kind !== 'announcements' || isOrganizer(user)
+export const isManaged = (chat) => ['announcements', 'team', 'radio'].includes(chat.kind)
 // Announcements stay pinned on top; the rest keep their order (latest activity first).
 export const pinAnnouncements = (chats) => [
   ...chats.filter((c) => c.kind === 'announcements'),

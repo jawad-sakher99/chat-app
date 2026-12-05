@@ -5,6 +5,7 @@ import GroupInfo from '../components/GroupInfo'
 import Admin from './Admin'
 import NewGroup from './NewGroup'
 import Profile from './Profile'
+import Radio, { useRadioAutoPlay } from './Radio'
 import Schedule from './Schedule'
 import Search from './Search'
 import Logo from '../components/Logo'
@@ -20,15 +21,17 @@ export default function ChatLayout() {
   const onProfile = useMatch('/profile')
   const onAdmin = useMatch('/admin')
   const onSchedule = useMatch('/schedule')
+  const onRadio = useMatch('/radio')
+  useRadioAutoPlay() // organizers: new radio clips play on any screen
   const match = chatMatch ?? infoMatch
   const chatId = match ? Number(match.params.chatId) : null
   // Phones: the tab bar shows on the main screens, not inside a chat or a sub-page.
   const onHome = useMatch('/')
-  const tabs = onHome || onSchedule || onProfile
+  const tabs = onHome || onSchedule || onProfile || onRadio
 
   return (
     // Pages shown in the right panel (a chat, Admin, Schedule) take the whole screen on mobile.
-    <div className={`layout ${chatId || onAdmin || onSchedule ? 'chat-open' : ''} ${tabs ? 'with-tabs' : ''}`}>
+    <div className={`layout ${chatId || onAdmin || onSchedule || onRadio ? 'chat-open' : ''} ${tabs ? 'with-tabs' : ''}`}>
       <aside className="sidebar">
         {onSearch ? <Search /> : onNewGroup ? <NewGroup /> : onProfile ? <Profile /> : <ChatList />}
       </aside>
@@ -37,6 +40,8 @@ export default function ChatLayout() {
           <Admin />
         ) : onSchedule ? (
           <Schedule />
+        ) : onRadio ? (
+          <Radio />
         ) : infoMatch ? (
           <GroupInfo key={chatId} chatId={chatId} />
         ) : chatId ? (

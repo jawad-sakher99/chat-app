@@ -4,6 +4,7 @@ import { useAuth } from '../auth'
 import {
   chatAvatarUser,
   chatTitle,
+  isOrganizer,
   messagePreview,
   pinAnnouncements,
   typingLabel,
@@ -69,6 +70,11 @@ export default function ChatList() {
           <Link to="/schedule" className="icon-btn desktop-only" title="Schedule" aria-label="Schedule">
             📅
           </Link>
+          {isOrganizer(user) && (
+            <Link to="/radio" className="icon-btn desktop-only" title="Radio" aria-label="Radio">
+              📻
+            </Link>
+          )}
           {user.role === 'admin' && (
             <Link to="/admin" className="icon-btn" title="Admin" aria-label="Admin">
               🛠️
@@ -121,7 +127,7 @@ export default function ChatList() {
 
       {chats?.length > 0 && (
         <ul className="user-list">
-          {pinAnnouncements(chats).map((chat) => {
+          {pinAnnouncements(chats.filter((c) => c.kind !== 'radio')).map((chat) => {
             const last = chat.last_message
             const mine = last?.sender_id === user.id
             const sender = chat.members.find((m) => m.id === last?.sender_id)
