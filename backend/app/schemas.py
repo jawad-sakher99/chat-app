@@ -52,9 +52,11 @@ class PublicUserOut(BaseModel):
 
 
 class UserOut(PublicUserOut):
-    """The logged-in user's own profile: public fields plus email."""
+    """The logged-in user's own profile: public fields plus email, role and team."""
 
     email: str
+    role: str
+    team_id: int | None
 
 
 class ProfileUpdate(BaseModel):

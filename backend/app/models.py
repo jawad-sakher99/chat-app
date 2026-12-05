@@ -1,18 +1,57 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, func
+from sqlalchemy import (
+    Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
 
 
+ROLES = ("participant", "organizer", "admin")
+TIERS = ("COCKPIT", "AUTONOMA")
+ORGANIZER_CODE_KEY = "organizer_invite_code"  # app_settings key
+
+
+class Team(Base):
+    """A JAGP team. Members sign up with the team's invite code."""
+
+    __tablename__ = "teams"
+    __table_args__ = (CheckConstraint(f"tier IN {TIERS}", name="ck_teams_tier"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(60), unique=True)
+    number: Mapped[int] = mapped_column(Integer, unique=True)  # team / car number
+    tier: Mapped[str] = mapped_column(String(10))
+    # Stored as plain text (normalized, no dash): the admin must be able to show/copy it again.
+    invite_code: Mapped[str] = mapped_column(String(16), unique=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class AppSetting(Base):
+    """Small key/value settings, e.g. "organizer_invite_code"."""
+
+    __tablename__ = "app_settings"
+
+    key: Mapped[str] = mapped_column(String(50), primary_key=True)
+    value: Mapped[str] = mapped_column(Text)
+
+
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (CheckConstraint(f"role IN {ROLES}", name="ck_users_role"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     username: Mapped[str] = mapped_column(String(30), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(100))
+    role: Mapped[str] = mapped_column(String(12), default="participant", server_default="participant")
+    # Organizers and admins have no team. SET NULL: deleting a team keeps its users.
+    team_id: Mapped[int | None] = mapped_column(
+        ForeignKey("teams.id", ondelete="SET NULL"), index=True
+    )
 
     # Profile. The UI shows display_name, falling back to username when it's empty.
     display_name: Mapped[str | None] = mapped_column(String(50))

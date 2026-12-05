@@ -1,3 +1,4 @@
+import secrets
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
@@ -15,6 +16,20 @@ def verify_password(password: str, password_hash: str) -> bool:
         return bcrypt.checkpw(password.encode("utf-8"), password_hash.encode("utf-8"))
     except ValueError:  # e.g. password longer than 72 bytes
         return False
+
+
+# No 0/O or 1/I/L: codes are read aloud and typed from screenshots.
+CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+
+
+def new_invite_code() -> str:
+    """8 random characters (31^8 ≈ 8.5e11 possibilities), stored without the dash."""
+    return "".join(secrets.choice(CODE_ALPHABET) for _ in range(8))
+
+
+def normalize_invite_code(code: str) -> str:
+    """What the user typed -> stored form: "abcd-efgh " -> "ABCDEFGH"."""
+    return "".join(c for c in code.upper() if c.isalnum())
 
 
 def create_access_token(user_id: int) -> str:
