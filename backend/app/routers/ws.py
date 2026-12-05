@@ -24,6 +24,12 @@ def _load_user(token: str) -> User | None:
         return user_for_token(db, token)
 
 
+def _still_allowed(user_id: int, token_version: int) -> bool:
+    with SessionLocal() as db:
+        u = db.get(User, user_id)
+        return u is not None and not u.is_banned and u.token_version == token_version
+
+
 def _members_if_member(chat_id: int, user_id: int) -> list[int] | None:
     """All member ids of the chat, or None if user_id isn't one of them."""
     with SessionLocal() as db:
@@ -67,6 +73,12 @@ async def websocket_endpoint(ws: WebSocket):
         return
 
     manager.add(user.id, ws)
+    # Check again AFTER registering: a ban that landed between the first check and add()
+    # found no socket to close (kick() ran too early), so close it here instead.
+    if not await run_in_threadpool(_still_allowed, user.id, user.token_version):
+        manager.remove(user.id, ws)
+        await ws.close(code=CLOSE_UNAUTHORIZED)
+        return
     try:
         await ws.send_json({"type": "ready", "user_id": user.id})
         while True:

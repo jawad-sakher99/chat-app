@@ -249,8 +249,9 @@ def update_user(
     banning = body.is_banned is True and not user.is_banned
     if body.is_banned is not None:
         user.is_banned = body.is_banned
-    if banning:  # no more notifications to their devices
+    if banning:  # no more notifications, and every old token dies (also after an unban)
         db.execute(delete(PushSubscription).where(PushSubscription.user_id == user.id))
+        user.token_version += 1
     db.commit()
     if banning:
         kick(user.id)
