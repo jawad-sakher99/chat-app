@@ -2435,3 +2435,54 @@ mark {
   font-size: 0.9rem;
   color: var(--text-muted);
 }
+
+/* ---- Team pages (P10.8) ---- */
+.team-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+.team-photo {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.team-photo img,
+.team-photo-empty {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 10px;
+  background: var(--card);
+}
+.team-photo-empty {
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--border);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+.team-photo figcaption {
+  display: flex;
+  gap: 4px;
+}
+.team-about {
+  margin: 0 0 6px;
+  white-space: pre-wrap;
+}
+.team-about-input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+.team-member {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

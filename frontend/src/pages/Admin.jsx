@@ -231,6 +231,9 @@ function TeamsTab() {
                 <button type="button" className="text-btn" onClick={() => setOpen(open === t.id ? null : t.id)}>
                   {t.member_count} {t.member_count === 1 ? 'member' : 'members'} {open === t.id ? '▲' : '▼'}
                 </button>
+                <Link to={`/teams/${t.id}`} className="text-btn">
+                  Page
+                </Link>
                 <button type="button" className="text-btn" onClick={() => edit(t)} disabled={busy !== null}>
                   Edit
                 </button>

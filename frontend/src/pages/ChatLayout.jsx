@@ -8,6 +8,7 @@ import Profile from './Profile'
 import Radio, { useRadioAutoPlay } from './Radio'
 import Race from './Race'
 import HelpDesk from './HelpDesk'
+import TeamPage from './TeamPage'
 import FlagBanner from '../components/FlagBanner'
 import Schedule from './Schedule'
 import Search from './Search'
@@ -27,6 +28,7 @@ export default function ChatLayout() {
   const onRadio = useMatch('/radio')
   const onRace = useMatch('/race')
   const onHelpDesk = useMatch('/helpdesk')
+  const teamMatch = useMatch('/teams/:teamId')
   useRadioAutoPlay() // organizers: new radio clips play on any screen
   const match = chatMatch ?? infoMatch
   const chatId = match ? Number(match.params.chatId) : null
@@ -38,7 +40,7 @@ export default function ChatLayout() {
     // Pages shown in the right panel (a chat, Admin, Schedule) take the whole screen on mobile.
     <div className="app-shell">
     <FlagBanner />
-    <div className={`layout ${chatId || onAdmin || onSchedule || onRadio || onRace || onHelpDesk ? 'chat-open' : ''} ${tabs ? 'with-tabs' : ''}`}>
+    <div className={`layout ${chatId || onAdmin || onSchedule || onRadio || onRace || onHelpDesk || teamMatch ? 'chat-open' : ''} ${tabs ? 'with-tabs' : ''}`}>
       <aside className="sidebar">
         {onSearch ? <Search /> : onNewGroup ? <NewGroup /> : onProfile ? <Profile /> : <ChatList />}
       </aside>
@@ -53,6 +55,8 @@ export default function ChatLayout() {
           <Race />
         ) : onHelpDesk ? (
           <HelpDesk />
+        ) : teamMatch ? (
+          <TeamPage key={teamMatch.params.teamId} teamId={Number(teamMatch.params.teamId)} />
         ) : infoMatch ? (
           <GroupInfo key={chatId} chatId={chatId} />
         ) : chatId ? (

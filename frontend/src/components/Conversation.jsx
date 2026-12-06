@@ -671,6 +671,11 @@ export default function Conversation({ chatId }) {
             </div>
           </div>
         )}
+        {chat.kind === 'team' && chat.team_id && (
+          <Link to={`/teams/${chat.team_id}`} className="icon-btn" title="Team page" aria-label="Team page">
+            🏎️
+          </Link>
+        )}
         <button
           type="button"
           className="icon-btn conversation-search-btn"
