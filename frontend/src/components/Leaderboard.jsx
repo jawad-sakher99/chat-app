@@ -31,7 +31,7 @@ export default function Leaderboard({ sessions, organizer }) {
         )}
       </div>
       {sessions && !current && <p className="search-hint">No sessions yet.</p>}
-      {current && <Results key={current.id} sessionId={current.id} organizer={organizer} />}
+      {current && <Results key={current.id} sessionId={current.id} organizer={organizer && !current.from_paddock} />}
     </section>
   )
 }

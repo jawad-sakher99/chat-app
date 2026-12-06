@@ -2486,3 +2486,18 @@ mark {
   align-items: center;
   gap: 8px;
 }
+
+/* JAGP Paddock: items mirrored from Paddock (read-only here) and the knockout bracket */
+.paddock-badge { opacity: 0.8; }
+.paddock-note { font-size: 0.8rem; margin: 0 0 8px; }
+.bracket h4 { margin: 8px 0; }
+.bracket-rounds { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 8px; }
+.bracket-round { display: flex; flex-direction: column; gap: 8px; min-width: 180px; }
+.bracket-match { border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 8px; overflow: hidden; }
+.bracket-side { display: flex; gap: 8px; padding: 6px 8px; font-size: 0.85rem; }
+.bracket-side + .bracket-side { border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.bracket-side.won { font-weight: 600; }
+.bracket-side.lost { opacity: 0.5; }
+.bracket-side.mine { outline: 2px solid var(--accent, #00d26a); outline-offset: -2px; }
+.bracket-seed { width: 1.6em; color: var(--text-muted); text-align: right; }
+.bracket-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

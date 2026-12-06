@@ -89,7 +89,7 @@ export default function RaceGrid({ sessions, organizer, tier, teams }) {
       )}
       {sessions && shown.length === 0 && <p className="search-hint">No sessions yet.</p>}
       {shown.map((s) => (
-        <SessionCard key={s.id} session={s} organizer={organizer} teams={teams} />
+        <SessionCard key={s.id} session={s} organizer={organizer && !s.from_paddock} teams={teams} />
       ))}
     </section>
   )
@@ -142,7 +142,9 @@ function SessionCard({ session, organizer, teams }) {
       <div className="admin-row-head">
         <strong>{session.name}</strong>
         <span className="tier-badge">{session.tier}</span>
+        {session.from_paddock && <span className="tier-badge paddock-badge" title="Run order, times and results come from JAGP Paddock">PADDOCK</span>}
       </div>
+      {session.from_paddock && <p className="muted paddock-note">From JAGP Paddock: organizers change the run order and times there.</p>}
       {error && <p className="auth-error">{error}</p>}
 
       {editing ? (

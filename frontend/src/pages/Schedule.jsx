@@ -212,9 +212,10 @@ export default function Schedule() {
                         {live && <span className="live-badge">NOW</span>}
                         {upNext && <span className="tier-badge">NEXT</span>}
                         {ev.audience !== 'all' && <span className="tier-badge">{AUDIENCES[ev.audience]}</span>}
+                        {ev.from_paddock && <span className="tier-badge paddock-badge" title="From JAGP Paddock">PADDOCK</span>}
                       </div>
                       {ev.location && <span className="muted">📍 {ev.location}</span>}
-                      {isAdmin && (
+                      {isAdmin && !ev.from_paddock && (
                         <div className="admin-actions">
                           <button type="button" className="text-btn" onClick={() => edit(ev)}>
                             Edit

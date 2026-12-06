@@ -45,6 +45,7 @@ class EventOut(BaseModel):
     ends_at: datetime | None
     location: str | None
     audience: str
+    from_paddock: bool = False  # Academy / race-day times mirrored from JAGP Paddock: read-only here
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -63,9 +64,16 @@ def _changed() -> None:
 
 @router.get("", response_model=list[EventOut])
 def list_events(me: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return db.scalars(
+    events = db.scalars(
         select(Event).where(Event.audience.in_(audiences_for(db, me))).order_by(Event.starts_at, Event.id)
     ).all()
+    return [_out(e) for e in events]
+
+
+def _out(e: Event) -> EventOut:
+    out = EventOut.model_validate(e)
+    out.from_paddock = e.paddock_key is not None
+    return out
 
 
 @router.post("", response_model=EventOut, status_code=status.HTTP_201_CREATED)
@@ -83,6 +91,8 @@ def _get(db: Session, event_id: int) -> Event:
     event = db.get(Event, event_id)
     if event is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Event not found")
+    if event.paddock_key is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Managed in JAGP Paddock: change it there (paddock.jagp.live)")
     return event
 
 

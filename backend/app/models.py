@@ -47,6 +47,8 @@ class Team(Base):
     description: Mapped[str | None] = mapped_column(String(300))
     photo_key: Mapped[str | None] = mapped_column(String(255))
     car_photo_key: Mapped[str | None] = mapped_column(String(255))
+    # Mirrored from JAGP Paddock (app/paddock_sync.py): Paddock's team ID (A-07, or the registration reference).
+    paddock_id: Mapped[str | None] = mapped_column(String(20), unique=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -260,6 +262,8 @@ class Event(Base):
     audience: Mapped[str] = mapped_column(String(12), default="all", server_default="all")
     # Push reminder 15 min before (P5.3) was sent. Reset when the start time changes.
     reminder_sent: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # Set = mirrored from JAGP Paddock (app/paddock_sync.py), read-only here.
+    paddock_key: Mapped[str | None] = mapped_column(String(120), unique=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -300,6 +304,8 @@ class RaceSession(Base):
     # Leaderboard (P10.4): None = draft (organizers only). results_pushed: the one push was sent.
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     results_pushed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # Set = mirrored from JAGP Paddock (app/paddock_sync.py): run order, slots and qualifying times, read-only here.
+    paddock_key: Mapped[str | None] = mapped_column(String(40), unique=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
