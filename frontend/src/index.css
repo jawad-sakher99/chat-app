@@ -2346,3 +2346,92 @@ mark {
 .pin-text strong {
   color: var(--text);
 }
+
+/* ---- Polls (P10.7) ---- */
+.poll {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: min(280px, 60vw);
+}
+.poll-question {
+  font-size: 0.95rem;
+}
+.poll-sub {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+.poll-options {
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.poll-option {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+}
+.poll-option.picked {
+  border-color: var(--accent);
+}
+.poll-option:disabled {
+  cursor: default;
+}
+.poll-text {
+  flex: 1;
+  position: relative;
+  z-index: 1;
+}
+.poll-mark,
+.poll-count {
+  position: relative;
+  z-index: 1;
+  font-family: var(--font-mono);
+}
+.poll-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: rgb(0 210 106 / 0.18);
+  transition: width 0.3s;
+}
+.poll-voters {
+  display: block;
+  padding: 2px 10px 0;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+.poll-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.poll-form > input,
+.poll-check input[type='datetime-local'] {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.poll-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}

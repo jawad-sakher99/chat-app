@@ -125,6 +125,7 @@ export function messagePreview(m) {
   if (m.kind === 'image') return m.text ? `📷 ${m.text}` : '📷 Photo'
   if (m.kind === 'video') return m.text ? `🎥 ${m.text}` : '🎥 Video'
   if (m.kind === 'file') return `📎 ${m.media_name ?? 'File'}`
+  if (m.kind === 'poll') return `📊 ${m.text}`
   if (m.kind === 'voice') {
     return m.media_duration_ms ? `🎤 Voice message (${formatDuration(m.media_duration_ms)})` : '🎤 Voice message'
   }
@@ -150,6 +151,9 @@ export const canPost = (chat, user) =>
 // Pins (P10.6): organizers in Announcements, any member elsewhere, nobody in the Radio.
 export const canPin = (chat, user) =>
   chat.kind !== 'radio' && (chat.kind !== 'announcements' || isOrganizer(user))
+// Polls (P10.7): groups, team groups, and Announcements for organizers.
+export const canPoll = (chat, user) =>
+  ['group', 'team'].includes(chat.kind) || (chat.kind === 'announcements' && isOrganizer(user))
 export const isManaged = (chat) => ['announcements', 'team', 'radio', 'support'].includes(chat.kind)
 // Announcements stay pinned on top; the rest keep their order (latest activity first).
 export const pinAnnouncements = (chats) => [

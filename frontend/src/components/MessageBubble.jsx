@@ -3,6 +3,7 @@ import { messagePreview } from '../chats'
 import { timeOf } from '../time'
 import { colorFor } from './Avatar'
 import VoicePlayer from './VoicePlayer'
+import PollView from './PollView'
 import { extOf, formatSize } from '../upload'
 
 const FILE_ICONS = { pdf: '📕', doc: '📝', docx: '📝', xls: '📊', xlsx: '📊', csv: '📊', ppt: '📽️', pptx: '📽️', zip: '🗜️' }
@@ -104,6 +105,7 @@ export default function MessageBubble({
   onMediaError, // the presigned link expired or failed: ask the parent to refresh
   usernames, // Set of members' usernames (lowercase), for @mentions
   myUsername,
+  onVote, // onVote(message, optionIds): polls
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const deleted = Boolean(m.deleted_at)
@@ -228,12 +230,13 @@ export default function MessageBubble({
         )}
         {m.kind === 'video' && m.media_url && !deleted && <VideoAttachment m={m} onMediaError={onMediaError} />}
         {m.kind === 'file' && m.media_url && !deleted && <FileAttachment m={m} />}
+        {m.kind === 'poll' && !deleted && <PollView message={m} nameOf={nameOf} onVote={onVote} />}
         {deleted ? (
           <span className="bubble-text deleted-text">
             🚫 {mine ? 'You deleted this message' : 'This message was deleted'}
           </span>
         ) : (
-          m.text && (
+          m.text && m.kind !== 'poll' && (
             <span className="bubble-text">
               <TextWithMentions text={m.text} usernames={usernames} myUsername={myUsername} />
             </span>

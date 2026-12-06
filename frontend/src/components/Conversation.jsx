@@ -4,6 +4,7 @@ import { api } from '../api'
 import { useAuth } from '../auth'
 import {
   canPin,
+  canPoll,
   canPost,
   chatAvatarUser,
   chatTitle,
@@ -16,6 +17,7 @@ import { useRealtime, useRealtimeEvents } from '../realtime'
 import { dayKey, dayLabel } from '../time'
 import Avatar, { colorFor, displayName } from './Avatar'
 import ForwardDialog from './ForwardDialog'
+import PollDialog from './PollDialog'
 import ImageViewer from './ImageViewer'
 import { formatDuration, useVoiceRecorder } from '../useVoiceRecorder'
 import MessageBubble from './MessageBubble'
@@ -51,6 +53,8 @@ export default function Conversation({ chatId }) {
   const [readState, setReadState] = useState([]) // [{user_id, last_read_message_id}]
   const lastMarked = useRef(0) // highest id we've already reported as read
   const [messages, setMessages] = useState([])
+  const messagesRef = useRef(messages)
+  messagesRef.current = messages
   const [hasOlder, setHasOlder] = useState(false)
   const [loadingOlder, setLoadingOlder] = useState(false)
   // true = showing an older window (from a search result) with newer messages not loaded.
@@ -76,6 +80,7 @@ export default function Conversation({ chatId }) {
   const [attach, setAttach] = useState(null)
   const [upload, setUpload] = useState(null)
   const [attachMenu, setAttachMenu] = useState(false)
+  const [pollOpen, setPollOpen] = useState(false)
   const pickKind = useRef('photo') // which attach option opened the file picker
   const uploadAbort = useRef(null)
   const refreshedFor = useRef(new Set()) // message ids whose expired links we've refreshed
@@ -145,7 +150,12 @@ export default function Conversation({ chatId }) {
       setMessages((prev) => mergeById(prev, [event.message]))
       if (event.message.kind === 'system') refreshChat() // members or name changed
     } else if (event.type === 'message.updated' && event.message.chat_id === chatId) {
-      const updated = event.message
+      let updated = event.message
+      if (updated.poll && updated.poll.my_votes == null) {
+        // Live poll results are the same for everyone: keep my own choices from before.
+        const old = messagesRef.current.find((m) => m.id === updated.id)
+        updated = { ...updated, poll: { ...updated.poll, my_votes: old?.poll?.my_votes ?? [] } }
+      }
       setPins((prev) => {
         const rest = prev.filter((p) => p.id !== updated.id)
         return updated.pinned_at
@@ -411,6 +421,15 @@ export default function Conversation({ chatId }) {
     setTimeout(() => setHighlightId((h) => (h === id ? null : h)), 1500)
   }
 
+  async function vote(m, optionIds) {
+    try {
+      const updated = await api(`/chats/${chatId}/polls/${m.id}/vote`, { method: 'PUT', body: { option_ids: optionIds } })
+      setMessages((prev) => mergeById(prev, [updated]))
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
   // Tap an emoji: set it, or remove it if it's already my reaction.
   async function react(m, emoji) {
     const mine = (m.reactions ?? []).find((r) => r.user_ids.includes(user.id))?.emoji
@@ -609,10 +628,8 @@ export default function Conversation({ chatId }) {
   // Which menu items a message gets (deleted messages get none).
   const actionsFor = (m) => {
     if (m.deleted_at) return []
-    const actions = [
-      { id: 'reply', label: 'Reply' },
-      { id: 'forward', label: 'Forward' },
-    ]
+    const actions = [{ id: 'reply', label: 'Reply' }]
+    if (m.kind !== 'poll') actions.push({ id: 'forward', label: 'Forward' })
     if (canPin(chat, user)) {
       actions.push(m.pinned_at ? { id: 'unpin', label: 'Unpin' } : { id: 'pin', label: 'Pin' })
     }
@@ -744,6 +761,7 @@ export default function Conversation({ chatId }) {
                   onMediaError={onMediaError}
                   usernames={usernames}
                   myUsername={user.username}
+                  onVote={vote}
                 />
               )}
             </Fragment>
@@ -892,6 +910,11 @@ export default function Conversation({ chatId }) {
                 <button type="button" role="menuitem" onClick={() => openPicker('photo')}>📷 Photo</button>
                 <button type="button" role="menuitem" onClick={() => openPicker('video')}>🎥 Video</button>
                 <button type="button" role="menuitem" onClick={() => openPicker('file')}>📄 File</button>
+                {canPoll(chat, user) && (
+                  <button type="button" role="menuitem" onClick={() => { setAttachMenu(false); setPollOpen(true) }}>
+                    📊 Poll
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -944,6 +967,17 @@ export default function Conversation({ chatId }) {
 
       {viewing && (
         <ImageViewer src={viewing.src} alt={viewing.alt} onClose={() => setViewing(null)} />
+      )}
+      {pollOpen && (
+        <PollDialog
+          chatId={chatId}
+          onClose={() => setPollOpen(false)}
+          onSent={(message) => {
+            setPollOpen(false)
+            showSent(message)
+            reloadChats()
+          }}
+        />
       )}
       {forwarding && (
         <ForwardDialog
