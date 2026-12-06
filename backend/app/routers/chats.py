@@ -14,7 +14,7 @@ from app.audio import MAX_VOICE_BYTES, MAX_VOICE_MS, InvalidAudio, detect_audio
 from app.deps import get_current_user, require_role
 from app.images import InvalidImage, make_chat_image
 from app import media
-from app.models import POSTING_ROLES, Chat, ChatMember, Message, Reaction, User
+from app.models import POSTING_ROLES, Chat, ChatMember, Message, Poll, PollOption, PollVote, Reaction, User
 from app.push import send_push
 from app.realtime import manager, publish
 from app.schemas import (
@@ -29,6 +29,10 @@ from app.schemas import (
     MessageCreate,
     MessageEdit,
     MessageOut,
+    PollCreate,
+    PollOptionOut,
+    PollOut,
+    PollVoteIn,
     PublicUserOut,
     ReactionGroup,
     ReactionSet,
@@ -97,7 +101,41 @@ def mentioned_ids(db: Session, message: Message, members: list[int]) -> list[int
     )))
 
 
-def messages_out(db: Session, messages: list[Message]) -> list[MessageOut]:
+def polls_out(db: Session, ids: list[int], me: User | None) -> dict[int, PollOut]:
+    """Poll results for these poll messages (3 queries for the whole page)."""
+    if not ids:
+        return {}
+    polls = {p.message_id: p for p in db.scalars(select(Poll).where(Poll.message_id.in_(ids)))}
+    options: dict[int, list[PollOption]] = {}
+    for o in db.scalars(select(PollOption).where(PollOption.message_id.in_(ids)).order_by(PollOption.position)):
+        options.setdefault(o.message_id, []).append(o)
+    voters: dict[int, list[int]] = {}
+    voted: dict[int, set[int]] = {}
+    for v in db.scalars(select(PollVote).where(PollVote.message_id.in_(ids))):
+        voters.setdefault(v.option_id, []).append(v.user_id)
+        voted.setdefault(v.message_id, set()).add(v.user_id)
+    now = datetime.now(timezone.utc)
+    out = {}
+    for mid, p in polls.items():
+        out[mid] = PollOut(
+            multiple=p.multiple,
+            anonymous=p.anonymous,
+            closes_at=p.closes_at,
+            closed=p.closes_at is not None and p.closes_at <= now,
+            total_voters=len(voted.get(mid, ())),
+            options=[
+                PollOptionOut(
+                    id=o.id, text=o.text, votes=len(voters.get(o.id, [])),
+                    voter_ids=[] if p.anonymous else voters.get(o.id, []),
+                )
+                for o in options.get(mid, [])
+            ],
+            my_votes=None if me is None else [o.id for o in options.get(mid, []) if me.id in voters.get(o.id, [])],
+        )
+    return out
+
+
+def messages_out(db: Session, messages: list[Message], me: User | None = None) -> list[MessageOut]:
     """Turn messages into API objects.
 
     Reply quotes and reactions are attached with one extra query each for the whole
@@ -118,6 +156,7 @@ def messages_out(db: Session, messages: list[Message]) -> list[MessageOut]:
         )
         for r in rows:
             reactions.setdefault(r.message_id, {}).setdefault(r.emoji, []).append(r.user_id)
+    polls = polls_out(db, [m.id for m in messages if m.kind == "poll" and not m.deleted_at], me)
     outs = []
     for m in messages:
         out = MessageOut.model_validate(m)
@@ -134,6 +173,7 @@ def messages_out(db: Session, messages: list[Message]) -> list[MessageOut]:
             ReactionGroup(emoji=emoji, user_ids=ids)
             for emoji, ids in reactions.get(m.id, {}).items()
         ]
+        out.poll = polls.get(m.id)
         original = originals.get(m.reply_to_id)
         if original is not None:
             out.reply_to = ReplyPreview(
@@ -160,6 +200,8 @@ def notification_for(db: Session, message: Message) -> dict:
         body = f"🎥 {message.text}" if message.text else "🎥 Video"
     elif message.kind == "file":
         body = f"📎 {message.media_name}"
+    elif message.kind == "poll":
+        body = f"📊 {message.text}"
     else:
         body = message.text[:200]
     return {
@@ -545,11 +587,11 @@ def list_messages(
         query = query.where(Message.id > after_id)
         if before_id is not None:
             query = query.where(Message.id < before_id)
-        return messages_out(db, db.scalars(query.order_by(Message.id).limit(limit)).all())
+        return messages_out(db, db.scalars(query.order_by(Message.id).limit(limit)).all(), me)
     if before_id is not None:
         query = query.where(Message.id < before_id)
     newest_first = db.scalars(query.order_by(Message.id.desc()).limit(limit)).all()
-    return messages_out(db, list(reversed(newest_first)))
+    return messages_out(db, list(reversed(newest_first)), me)
 
 
 @router.post("/{chat_id}/messages", response_model=MessageOut, status_code=status.HTTP_201_CREATED)
@@ -871,6 +913,8 @@ def forward_message(
         or original.deleted_at is not None
     ):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Message not found")
+    if original.kind == "poll":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Polls can't be forwarded")
     targets = [get_postable_chat(db, target_id, me) for target_id in dict.fromkeys(body.chat_ids)]
     copies = [
         Message(
@@ -893,3 +937,55 @@ def forward_message(
     db.add_all(copies)
     db.commit()
     return [broadcast_message(db, copy) for copy in copies]
+
+
+# ---------- Polls (P10.7) ----------
+
+def get_poll_chat(db: Session, chat_id: int, me: User) -> Chat:
+    """Polls live in groups, team groups and Announcements (Announcements: organizers only)."""
+    chat = get_postable_chat(db, chat_id, me)
+    if chat.kind not in ("group", "team", "announcements"):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Polls are for groups, team groups and Announcements")
+    return chat
+
+
+@router.post("/{chat_id}/polls", response_model=MessageOut, status_code=status.HTTP_201_CREATED)
+def create_poll(chat_id: int, body: PollCreate, me: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    get_poll_chat(db, chat_id, me)
+    if body.closes_at is not None and body.closes_at <= datetime.now(timezone.utc):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "The closing time must be in the future")
+    message = Message(chat_id=chat_id, sender_id=me.id, kind="poll", text=body.question)
+    db.add(message)
+    db.flush()
+    db.add(Poll(message_id=message.id, multiple=body.multiple, anonymous=body.anonymous, closes_at=body.closes_at))
+    db.flush()
+    db.add_all([PollOption(message_id=message.id, position=i, text=t) for i, t in enumerate(body.options)])
+    db.commit()
+    broadcast_message(db, message)
+    return messages_out(db, [message], me)[0]
+
+
+@router.put("/{chat_id}/polls/{message_id}/vote", response_model=MessageOut)
+def vote(
+    chat_id: int, message_id: int, body: PollVoteIn,
+    me: User = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    """Replace my choices (empty list = take my vote back). Any member may vote, until it closes."""
+    message = get_reactable_message(db, chat_id, message_id, me)
+    # Lock the poll row: my two quick taps can't both insert votes.
+    poll = db.scalar(select(Poll).where(Poll.message_id == message.id).with_for_update())
+    if poll is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Poll not found")
+    if poll.closes_at is not None and poll.closes_at <= datetime.now(timezone.utc):
+        raise HTTPException(status.HTTP_409_CONFLICT, "This poll is closed")
+    chosen = list(dict.fromkeys(body.option_ids))
+    if len(chosen) > 1 and not poll.multiple:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Pick one option")
+    valid = set(db.scalars(select(PollOption.id).where(PollOption.message_id == message.id)))
+    if not set(chosen) <= valid:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Unknown option")
+    db.execute(PollVote.__table__.delete().where(PollVote.message_id == message.id, PollVote.user_id == me.id))
+    db.add_all([PollVote(option_id=o, user_id=me.id, message_id=message.id) for o in chosen])
+    db.commit()
+    broadcast_message(db, message, "message.updated")  # results for everyone (without my_votes)
+    return messages_out(db, [message], me)[0]

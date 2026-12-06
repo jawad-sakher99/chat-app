@@ -156,6 +156,25 @@ class ReactionSet(BaseModel):
         return v
 
 
+class PollOptionOut(BaseModel):
+    id: int
+    text: str
+    votes: int
+    voter_ids: list[int]  # empty for anonymous polls
+
+
+class PollOut(BaseModel):
+    multiple: bool
+    anonymous: bool
+    closes_at: datetime | None
+    closed: bool
+    total_voters: int
+    options: list[PollOptionOut]
+    # The viewer's own choices. None in live broadcasts (same payload for everyone):
+    # the app keeps the value it already has.
+    my_votes: list[int] | None = None
+
+
 class MessageOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -180,6 +199,7 @@ class MessageOut(BaseModel):
     pinned_at: datetime | None = None  # pinned on top of the chat (P10.6)
     reply_to: ReplyPreview | None = None  # filled in by messages_out()
     reactions: list[ReactionGroup] = []  # filled in by messages_out()
+    poll: PollOut | None = None  # kind "poll": options and results (P10.7)
 
 
 class MessageCreate(BaseModel):
@@ -226,6 +246,46 @@ class MediaCreate(BaseModel):
     width: int | None = Field(default=None, ge=1, le=10000)
     height: int | None = Field(default=None, ge=1, le=10000)
     reply_to_id: int | None = None
+
+
+class PollCreate(BaseModel):
+    question: str = Field(min_length=1, max_length=300)
+    options: list[str] = Field(min_length=2, max_length=10)
+    multiple: bool = False
+    anonymous: bool = False
+    closes_at: datetime | None = None
+
+    @field_validator("question")
+    @classmethod
+    def clean_question(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("Write a question")
+        return v
+
+    @field_validator("options")
+    @classmethod
+    def clean_options(cls, v: list[str]) -> list[str]:
+        v = [" ".join(o.split()) for o in v]
+        v = [o for o in v if o]
+        if len(v) < 2:
+            raise ValueError("Give at least 2 options")
+        if any(len(o) > 100 for o in v):
+            raise ValueError("Options are max 100 characters")
+        if len({o.lower() for o in v}) != len(v):
+            raise ValueError("Options must be different")
+        return v
+
+    @field_validator("closes_at")
+    @classmethod
+    def aware(cls, v: datetime | None) -> datetime | None:
+        if v is not None and v.tzinfo is None:
+            raise ValueError("Times need a timezone (ISO 8601 with an offset)")
+        return v
+
+
+class PollVoteIn(BaseModel):
+    option_ids: list[int] = Field(max_length=10)  # empty = take my vote back
 
 
 class MessageEdit(BaseModel):

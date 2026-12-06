@@ -339,3 +339,34 @@ class LapTime(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class Poll(Base):
+    """A poll (P10.7). The question is the text of its message (kind "poll")."""
+
+    __tablename__ = "polls"
+
+    message_id: Mapped[int] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), primary_key=True)
+    multiple: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    anonymous: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    closes_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PollOption(Base):
+    __tablename__ = "poll_options"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    message_id: Mapped[int] = mapped_column(ForeignKey("polls.message_id", ondelete="CASCADE"), index=True)
+    position: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(String(100))
+
+
+class PollVote(Base):
+    """One row per chosen option per voter. Changing a vote replaces the voter's rows."""
+
+    __tablename__ = "poll_votes"
+
+    option_id: Mapped[int] = mapped_column(ForeignKey("poll_options.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True)
+    # Denormalized: "my votes in this poll" without joining options.
+    message_id: Mapped[int] = mapped_column(ForeignKey("polls.message_id", ondelete="CASCADE"), index=True)
