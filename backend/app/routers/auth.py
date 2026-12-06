@@ -148,6 +148,11 @@ def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)):
     ratelimit.undo(fail_key)
     if user.is_banned:
         raise HTTPException(status.HTTP_403_FORBIDDEN, BANNED)
+    if claims["role"] == "organizer" and user.role == "participant":
+        user.role = "organizer"
+        channels.sync_role_chats(db, user)  # into the organizers' Radio + Help Desk threads
+        db.commit()
+        db.refresh(user)
     return _logged_in(user)
 
 
@@ -193,8 +198,9 @@ def _free_username(db: Session, email: str) -> str:
 def paddock_login(body: PaddockTicket, request: Request, db: Session = Depends(get_db)):
     """Sign in with a ticket from JAGP Paddock: the person is already signed in there.
 
-    Matched by email: an existing Diwan account is simply logged in (its role and team are left as they are);
-    an admin account is refused (admins use their password).
+    Matched by email: an existing Diwan account is logged in with its team left as it is; if Paddock says the person
+    is an organizer and the account is a participant, it becomes an organizer (Paddock decides who organises; a role
+    is never lowered here). An admin account is refused (admins use their password).
     Otherwise an account is made with the role Paddock gives (organizer or participant) and, for a team member, the
     Diwan team with the same name, if there is one. The account has a random password; "Forgot password" sets one.
     """
@@ -231,6 +237,11 @@ def paddock_login(body: PaddockTicket, request: Request, db: Session = Depends(g
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Admins sign in with their password")
     if user.is_banned:
         raise HTTPException(status.HTTP_403_FORBIDDEN, BANNED)
+    if claims["role"] == "organizer" and user.role == "participant":
+        user.role = "organizer"
+        channels.sync_role_chats(db, user)  # into the organizers' Radio + Help Desk threads
+        db.commit()
+        db.refresh(user)
     return _logged_in(user)
 
 
