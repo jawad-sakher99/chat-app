@@ -3,13 +3,27 @@ import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { isOrganizer } from '../chats'
-import { FLAGS, useTrackFlag } from '../race'
+import { FLAGS, useRaceSessions, useTrackFlag } from '../race'
+import RaceGrid, { MySlot } from '../components/RaceGrid'
 import { useRealtimeEvents } from '../realtime'
 import { timeOf } from '../time'
 
 // Race tab (/race): track flag, call to grid, leaderboard.
 export default function Race() {
   const { user } = useAuth()
+  const organizer = isOrganizer(user)
+  const { sessions, error } = useRaceSessions()
+  const [teams, setTeams] = useState(null)
+  const [tier, setTier] = useState(null) // null = all tiers
+  useEffect(() => {
+    api('/race/teams').then((list) => {
+      setTeams(list)
+      // Participants start on their own tier.
+      const mine = list.find((t) => t.id === user.team_id)
+      if (mine) setTier(mine.tier)
+    }, () => {})
+  }, [user.team_id])
+
   return (
     <div className="conversation race-page">
       <header className="topbar conversation-header">
@@ -19,7 +33,17 @@ export default function Race() {
         <strong>Race</strong>
       </header>
       <div className="admin-body">
-        <TrackFlagCard organizer={isOrganizer(user)} />
+        <TrackFlagCard organizer={organizer} />
+        <MySlot sessions={sessions} teamId={user.team_id} />
+        <div className="tier-tabs" role="group" aria-label="Tier">
+          {[null, 'COCKPIT', 'AUTONOMA'].map((t) => (
+            <button key={t ?? 'all'} type="button" className={tier === t ? 'active' : ''} aria-pressed={tier === t} onClick={() => setTier(t)}>
+              {t ?? 'All'}
+            </button>
+          ))}
+        </div>
+        {error && <p className="auth-error">{error}</p>}
+        <RaceGrid sessions={sessions} organizer={organizer} tier={tier} teams={teams} />
       </div>
     </div>
   )

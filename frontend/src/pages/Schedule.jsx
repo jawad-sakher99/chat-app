@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { useRealtimeEvents } from '../realtime'
-import { dayKey, timeOf } from '../time'
+import { dayKey, fromLocalInput, timeOf, toLocalInput } from '../time'
 
 // Schedule (/schedule): events grouped by day, the one happening now highlighted.
 // The server only sends events for my audience (all / my tier / organizers).
@@ -12,14 +12,6 @@ const AUDIENCES = { all: 'Everyone', COCKPIT: 'COCKPIT', AUTONOMA: 'AUTONOMA', o
 const DEFAULT_MINUTES = 60 // an event without an end time counts as "now" for an hour
 const EMPTY = { title: '', starts_at: '', ends_at: '', location: '', audience: 'all' }
 
-// <input type="datetime-local"> works in local time without a timezone: convert both ways.
-const pad = (n) => String(n).padStart(2, '0')
-function toLocalInput(iso) {
-  if (!iso) return ''
-  const d = new Date(iso)
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
-const fromLocalInput = (v) => (v ? new Date(v).toISOString() : null)
 
 const endOf = (e) =>
   new Date(e.ends_at ?? new Date(e.starts_at).getTime() + DEFAULT_MINUTES * 60_000)

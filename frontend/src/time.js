@@ -30,3 +30,12 @@ export function listTime(iso) {
   if (ago < 7) return d.toLocaleDateString('en', { weekday: 'short' })
   return d.toLocaleDateString([], { day: '2-digit', month: '2-digit', year: '2-digit' })
 }
+
+// <input type="datetime-local"> works in local time without a timezone: convert both ways.
+const pad = (n) => String(n).padStart(2, '0')
+export function toLocalInput(iso) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+export const fromLocalInput = (v) => (v ? new Date(v).toISOString() : null)

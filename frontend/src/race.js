@@ -22,3 +22,24 @@ export function useTrackFlag() {
   })
   return flag
 }
+
+export const SLOT_LABELS = { waiting: 'Waiting', called: 'Called', on_track: 'On track', done: 'Done', skipped: 'Skipped' }
+export const teamLabel = (e) => `#${String(e.team_number).padStart(2, '0')} ${e.team_name}`
+
+// Race sessions with their run order; re-fetched on every "race.changed" event.
+export function useRaceSessions() {
+  const [sessions, setSessions] = useState(null)
+  const [error, setError] = useState('')
+  const load = useCallback(() => {
+    api('/race/sessions').then(
+      (s) => {
+        setSessions(s)
+        setError('')
+      },
+      (err) => setError(err.message),
+    )
+  }, [])
+  useEffect(load, [load])
+  useRealtimeEvents((e) => (e.type === 'race.changed' || e.type === 'resync') && load())
+  return { sessions, error, reload: load }
+}

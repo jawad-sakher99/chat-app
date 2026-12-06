@@ -2014,3 +2014,121 @@ mark {
   margin-top: 10px;
   color: var(--text-muted);
 }
+
+/* ---- Race tab: call to grid (P10.3) ---- */
+.race-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.race-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.race-section-head h3 {
+  margin: 0;
+  font-family: var(--font-head);
+}
+.tier-tabs {
+  display: flex;
+  gap: 6px;
+}
+.tier-tabs button {
+  flex: 1;
+  padding: 7px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.tier-tabs button.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.my-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  border-left: 4px solid var(--accent);
+}
+.my-slot.is-called {
+  border-left-color: #ffd400;
+  background: rgb(255 212 0 / 0.08);
+}
+.my-slot-session {
+  font-family: var(--font-head);
+  font-size: 1.1rem;
+}
+.my-slot-go {
+  color: #ffd400;
+  font-weight: 700;
+}
+.grid-list,
+.grid-edit {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.grid-list li,
+.grid-edit li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--border);
+}
+.grid-list li.st-row-done,
+.grid-list li.st-row-skipped {
+  opacity: 0.55;
+}
+.grid-pos {
+  width: 22px;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  text-align: right;
+}
+.grid-team {
+  flex: 1;
+  min-width: 120px;
+  font-weight: 600;
+}
+.grid-time {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+.grid-edit input {
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8rem;
+}
+.grid-actions {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+.slot-status {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  background: var(--border);
+  color: var(--text-muted);
+}
+.st-called { background: #ffd400; color: #111; }
+.st-on_track { background: var(--accent); color: var(--accent-text); }
+.st-done { background: #2a2d33; color: var(--text); }
+.st-skipped { background: var(--danger-bg); color: var(--danger); }
