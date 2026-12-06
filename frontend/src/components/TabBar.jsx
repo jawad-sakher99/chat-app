@@ -6,6 +6,16 @@ import { isOrganizer } from '../chats'
 const TABS = [
   { to: '/', label: 'Chats', icon: <path d="M4 5h16v11H8l-4 4z" /> },
   {
+    to: '/race',
+    label: 'Race',
+    icon: (
+      <>
+        <path d="M5 21V4" />
+        <path d="M5 4h13l-2 4 2 4H5" />
+      </>
+    ),
+  },
+  {
     to: '/schedule',
     label: 'Schedule',
     icon: (

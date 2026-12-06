@@ -83,6 +83,9 @@ export default function ChatList() {
           <Lights state={status === 'open' ? 'green' : 'red'} small />
         </div>
         <div className="topbar-actions">
+          <Link to="/race" className="icon-btn desktop-only" title="Race" aria-label="Race">
+            🏁
+          </Link>
           <Link to="/schedule" className="icon-btn desktop-only" title="Schedule" aria-label="Schedule">
             📅
           </Link>
