@@ -35,7 +35,8 @@ def _send_now(user_ids: list[int], payload: dict) -> int:
         subs = db.scalars(
             select(PushSubscription).where(PushSubscription.user_id.in_(user_ids))
         ).all()
-        log.info("Push to users %s: %d subscription(s)", user_ids, len(subs))
+        who = user_ids if len(user_ids) <= 10 else f"{len(user_ids)} users"
+        log.info("Push to %s: %d subscription(s)", who, len(subs))
         sent, expired = 0, []
         for sub in subs:
             host = urlsplit(sub.endpoint).hostname  # log the push service, not the secret URL

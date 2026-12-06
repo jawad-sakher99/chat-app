@@ -245,3 +245,22 @@ class Event(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+FLAGS = ("GREEN", "YELLOW", "RED", "CHEQUERED")
+
+
+class TrackFlag(Base):
+    """Track status history (P10.2). The newest row is the current flag; none = GREEN."""
+
+    __tablename__ = "track_flags"
+    __table_args__ = (CheckConstraint(f"flag IN {FLAGS}", name="ck_track_flags_flag"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    flag: Mapped[str] = mapped_column(String(10))
+    message: Mapped[str | None] = mapped_column(String(140))
+    # SET NULL: the history stays if the organizer's account is deleted.
+    set_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
