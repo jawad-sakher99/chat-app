@@ -3,6 +3,7 @@
 Everyone reads; organizers and admins change things. Every change is published over the
 WebSocket so open apps update live; pushes only where the plan says so.
 """
+import re
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -13,7 +14,8 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.deps import get_current_user, require_role
 from app.models import (
-    FLAGS, POSTING_ROLES, SLOT_STATUSES, TIERS, RaceSession, SessionEntry, Team, TrackFlag, User,
+    FLAGS, POSTING_ROLES, RESULT_STATUSES, SLOT_STATUSES, TIERS, LapTime, RaceSession, SessionEntry, Team,
+    TrackFlag, User,
 )
 from app.push import send_push
 from app.realtime import manager, publish
@@ -168,6 +170,7 @@ class SessionOut(BaseModel):
     id: int
     name: str
     tier: str
+    published_at: datetime | None  # leaderboard results public since (None = draft)
     entries: list[EntryOut]
 
 
@@ -190,7 +193,10 @@ def _session_outs(db: Session, sessions: list[RaceSession]) -> list[SessionOut]:
             id=e.id, team_id=t.id, team_name=t.name, team_number=t.number, position=e.position,
             planned_at=e.planned_at, status=e.status, called_at=e.called_at,
         ))
-    return [SessionOut(id=s.id, name=s.name, tier=s.tier, entries=by_session[s.id]) for s in sessions]
+    return [
+        SessionOut(id=s.id, name=s.name, tier=s.tier, published_at=s.published_at, entries=by_session[s.id])
+        for s in sessions
+    ]
 
 
 def _get_session(db: Session, session_id: int) -> RaceSession:
@@ -342,3 +348,178 @@ def send_due_calls(db: Session, now: datetime | None = None) -> int:
         call_team(db, entry, now)
     db.commit()
     return len(due)
+
+
+# ---------- Leaderboard (P10.4) ----------
+
+LAP_RE = re.compile(r"^(?:(\d{1,2}):)?(\d{1,2})(?:\.(\d{1,3}))?$")
+
+
+def parse_lap(text: str) -> int:
+    """"1:23.456" / "83.456" / "1:23" -> milliseconds. ValueError if it isn't a lap time."""
+    m = LAP_RE.match(text.strip())
+    if not m:
+        raise ValueError("Lap time must look like 1:23.456")
+    minutes, seconds = int(m[1] or 0), int(m[2])
+    if m[1] is not None and seconds >= 60:
+        raise ValueError("Seconds must be below 60")
+    ms = (minutes * 60 + seconds) * 1000 + int((m[3] or "0").ljust(3, "0"))
+    if ms <= 0:
+        raise ValueError("Lap time must be above zero")
+    return ms
+
+
+class LapIn(BaseModel):
+    time: str = Field(max_length=12)
+
+    @field_validator("time")
+    @classmethod
+    def valid(cls, v: str) -> str:
+        parse_lap(v)
+        return v
+
+
+class ResultIn(BaseModel):
+    result_status: str | None = Field(default=None, pattern=f"^({'|'.join(RESULT_STATUSES)})$")
+
+
+class LapOut(BaseModel):
+    id: int
+    ms: int
+
+
+class ResultRow(BaseModel):
+    entry_id: int
+    team_id: int
+    team_name: str
+    team_number: int
+    rank: int | None  # None = not classified (no lap, or DNF / DSQ / DNS)
+    best_ms: int | None
+    gap_ms: int | None  # behind the leader
+    result_status: str | None
+    laps: list[LapOut]
+
+
+class ResultsOut(BaseModel):
+    session_id: int
+    name: str
+    tier: str
+    published_at: datetime | None
+    rows: list[ResultRow]  # empty for participants while the results are a draft
+
+
+STATUS_ORDER = {None: 0, "DNF": 1, "DNS": 2, "DSQ": 3}
+
+
+def rank_rows(rows: list[ResultRow]) -> list[ResultRow]:
+    """Classified (no status, has a lap) by best lap; then no lap; then DNF, DNS, DSQ."""
+    def key(r: ResultRow):
+        classified = r.result_status is None and r.best_ms is not None
+        return (0 if classified else 1, STATUS_ORDER[r.result_status], r.best_ms or 0, r.team_number)
+
+    rows = sorted(rows, key=key)
+    leader = next((r.best_ms for r in rows if r.result_status is None and r.best_ms), None)
+    rank = 0
+    for r in rows:
+        if r.result_status is None and r.best_ms is not None:
+            rank += 1
+            r.rank, r.gap_ms = rank, r.best_ms - leader
+    return rows
+
+
+def session_results(db: Session, session: RaceSession) -> list[ResultRow]:
+    rows = db.execute(
+        select(SessionEntry, Team).join(Team, Team.id == SessionEntry.team_id)
+        .where(SessionEntry.session_id == session.id)
+    ).all()
+    laps: dict[int, list[LapOut]] = {}
+    if rows:
+        for lap in db.scalars(
+            select(LapTime).where(LapTime.entry_id.in_([e.id for e, _ in rows])).order_by(LapTime.id)
+        ):
+            laps.setdefault(lap.entry_id, []).append(LapOut(id=lap.id, ms=lap.ms))
+    out = [
+        ResultRow(
+            entry_id=e.id, team_id=t.id, team_name=t.name, team_number=t.number, rank=None,
+            best_ms=min((x.ms for x in laps.get(e.id, [])), default=None), gap_ms=None,
+            result_status=e.result_status, laps=laps.get(e.id, []),
+        )
+        for e, t in rows
+    ]
+    return rank_rows(out)
+
+
+@router.get("/sessions/{session_id}/results", response_model=ResultsOut)
+def get_results(session_id: int, me: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    session = _get_session(db, session_id)
+    visible = session.published_at is not None or me.role in POSTING_ROLES
+    return ResultsOut(
+        session_id=session.id, name=session.name, tier=session.tier, published_at=session.published_at,
+        rows=session_results(db, session) if visible else [],
+    )
+
+
+def _get_entry(db: Session, entry_id: int) -> SessionEntry:
+    entry = db.get(SessionEntry, entry_id)
+    if entry is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Slot not found")
+    return entry
+
+
+@router.post("/entries/{entry_id}/laps", status_code=201)
+def add_lap(entry_id: int, body: LapIn, me: User = Depends(organizer), db: Session = Depends(get_db)):
+    entry = _get_entry(db, entry_id)
+    db.add(LapTime(entry_id=entry.id, ms=parse_lap(body.time), created_by=me.id))
+    db.commit()
+    _changed()
+    return {"ok": True}
+
+
+@router.delete("/laps/{lap_id}", status_code=204)
+def delete_lap(lap_id: int, _: User = Depends(organizer), db: Session = Depends(get_db)):
+    lap = db.get(LapTime, lap_id)
+    if lap is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Lap not found")
+    db.delete(lap)
+    db.commit()
+    _changed()
+
+
+@router.put("/entries/{entry_id}/result")
+def set_result(entry_id: int, body: ResultIn, _: User = Depends(organizer), db: Session = Depends(get_db)):
+    _get_entry(db, entry_id).result_status = body.result_status
+    db.commit()
+    _changed()
+    return {"ok": True}
+
+
+@router.post("/sessions/{session_id}/publish", response_model=SessionOut)
+def publish_results(session_id: int, _: User = Depends(organizer), db: Session = Depends(get_db)):
+    """Make the results public. Everyone gets ONE push, the first time only."""
+    session = _get_session(db, session_id)
+    if session.published_at is None:
+        session.published_at = datetime.now(timezone.utc)
+    first = not session.results_pushed
+    session.results_pushed = True
+    db.commit()
+    _changed()
+    if first:
+        rows = session_results(db, session)
+        winner = next((r for r in rows if r.rank == 1), None)
+        send_push(everyone(db), {
+            "title": f"🏆 Results: {session.name} ({session.tier})",
+            "body": f"P1: {winner.team_name}" if winner else "The results are out.",
+            "url": "/race",
+            "tag": f"results-{session.id}",
+        })
+    return _session_outs(db, [session])[0]
+
+
+@router.post("/sessions/{session_id}/unpublish", response_model=SessionOut)
+def unpublish_results(session_id: int, _: User = Depends(organizer), db: Session = Depends(get_db)):
+    """Back to draft for corrections (no push when published again)."""
+    session = _get_session(db, session_id)
+    session.published_at = None
+    db.commit()
+    _changed()
+    return _session_outs(db, [session])[0]

@@ -267,6 +267,7 @@ class TrackFlag(Base):
 
 
 SLOT_STATUSES = ("waiting", "called", "on_track", "done", "skipped")
+RESULT_STATUSES = ("DNF", "DSQ", "DNS")
 
 
 class RaceSession(Base):
@@ -278,6 +279,9 @@ class RaceSession(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(60))
     tier: Mapped[str] = mapped_column(String(10))
+    # Leaderboard (P10.4): None = draft (organizers only). results_pushed: the one push was sent.
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    results_pushed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -289,6 +293,7 @@ class SessionEntry(Base):
     __tablename__ = "session_entries"
     __table_args__ = (
         CheckConstraint(f"status IN {SLOT_STATUSES}", name="ck_session_entries_status"),
+        CheckConstraint(f"result_status IN {RESULT_STATUSES}", name="ck_session_entries_result"),
         Index("uq_session_entries_team", "session_id", "team_id", unique=True),
         Index("ix_session_entries_team_id", "team_id"),
     )
@@ -302,3 +307,21 @@ class SessionEntry(Base):
     # The automatic "you're up in 10 min" was sent (reset when the slot is moved later).
     auto_called: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     called_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    result_status: Mapped[str | None] = mapped_column(String(3))  # DNF / DSQ / DNS (P10.4)
+
+
+class LapTime(Base):
+    """One lap time of a team in a session (P10.4). Best lap = MIN(ms)."""
+
+    __tablename__ = "lap_times"
+    __table_args__ = (CheckConstraint("ms > 0", name="ck_lap_times_ms"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    entry_id: Mapped[int] = mapped_column(
+        ForeignKey("session_entries.id", ondelete="CASCADE"), index=True
+    )
+    ms: Mapped[int] = mapped_column(Integer)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
