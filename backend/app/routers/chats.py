@@ -643,7 +643,7 @@ def send_media(
         reply_to_id=body.reply_to_id,
         media_key=body.key,
         media_type=media.limits(kind)[0][ext],
-        media_name=body.name.strip(),
+        media_name=media.safe_name(body.name, ext),
         media_size=size,
         thumb_key=thumb,
         media_width=body.width if video else None,

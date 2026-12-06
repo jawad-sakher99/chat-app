@@ -65,6 +65,12 @@ def content_disposition(name: str) -> str:
     return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(name[:150])}"
 
 
+def safe_name(name: str, ext: str) -> str:
+    """The display/download name, always ending in the checked extension (never "x.pdf.exe")."""
+    name = " ".join(name.split())
+    return name if ext_of(name) == ext else f"{name}.{ext}"
+
+
 def new_key(chat_id: int, user_id: int, ext: str) -> str:
     # The uploader is part of the key, so nobody can attach someone else's upload.
     return f"chats/{chat_id}/{user_id}-{uuid.uuid4().hex}.{ext}"
