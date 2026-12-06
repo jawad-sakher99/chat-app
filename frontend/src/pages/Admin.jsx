@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
+import { formatSize } from '../upload'
 import { useAuth } from '../auth'
 import { displayName } from '../components/Avatar'
 
@@ -406,6 +407,7 @@ function StatsTab() {
     ['Active today', s.active_today],
     ['Notifications on', s.push_enabled_users],
     ['Banned', s.users_banned],
+    ['Storage used', s.storage_bytes == null ? '–' : formatSize(s.storage_bytes)],
   ]
   return (
     <>
