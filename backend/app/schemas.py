@@ -177,6 +177,7 @@ class MessageOut(BaseModel):
     download_url: str | None = None  # videos: same file, saved instead of played
     edited_at: datetime | None = None
     deleted_at: datetime | None = None  # set = "This message was deleted"
+    pinned_at: datetime | None = None  # pinned on top of the chat (P10.6)
     reply_to: ReplyPreview | None = None  # filled in by messages_out()
     reactions: list[ReactionGroup] = []  # filled in by messages_out()
 
@@ -290,6 +291,7 @@ class ChatOut(BaseModel):
     last_message: MessageOut | None
     unread_count: int  # messages from others I haven't read yet
     read_state: list[ReadState]  # each member's read position (for ✓✓ ticks)
+    pinned: list[MessageOut] = []  # max 3, oldest pin first; only filled by GET /chats/{id}
 
 
 class MessageHit(BaseModel):

@@ -170,6 +170,7 @@ class Message(Base):
         # Message search: stemmed whole words, and partial words.
         Index("ix_messages_search_tsv", "search_tsv", postgresql_using="gin"),
         trigram_index("ix_messages_text_trgm", "text"),
+        Index("ix_messages_pinned", "chat_id", postgresql_where=text("pinned_at IS NOT NULL")),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -193,6 +194,9 @@ class Message(Base):
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Soft delete: the row stays (ids, order, replies keep working) but the content is wiped.
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Pinned on top of the chat (P10.6, max 3 per chat).
+    pinned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    pinned_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     # Full-text form of `text`, kept up to date by Postgres (generated column, migration 0018).
     # deferred: never loaded with the message, only used in WHERE by app/routers/search.py.
     search_tsv: Mapped[str | None] = mapped_column(

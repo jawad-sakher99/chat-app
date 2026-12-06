@@ -1,4 +1,5 @@
 import logging
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -81,6 +82,19 @@ def member_ids(db: Session, chat_id: int) -> list[int]:
 
 QUOTE_LENGTH = 200
 EDIT_WINDOW = timedelta(minutes=15)
+MAX_PINS = 3
+# @username (usernames: lowercase letters, digits, underscore; 3-30). Not inside emails (a@b).
+MENTION_RE = re.compile(r"(?<![\w@])@([A-Za-z0-9_]{3,30})(?!\w)")
+
+
+def mentioned_ids(db: Session, message: Message, members: list[int]) -> list[int]:
+    """Members named with @username in a text/caption (never the sender)."""
+    names = {n.lower() for n in MENTION_RE.findall(message.text or "")}
+    if not names or message.kind == "system":
+        return []
+    return list(db.scalars(select(User.id).where(
+        func.lower(User.username).in_(names), User.id.in_(members), User.id != message.sender_id,
+    )))
 
 
 def messages_out(db: Session, messages: list[Message]) -> list[MessageOut]:
@@ -170,11 +184,18 @@ def broadcast_message(db: Session, message: Message, event: str = "message.new")
     # chat_kind: organizers' apps keep Help Desk threads out of the chat list (inbox instead).
     publish(members, {"type": event, "message": out.model_dump(mode="json"), "chat_kind": chat.kind})
     if event == "message.new" and message.kind != "system":
+        mentioned = mentioned_ids(db, message, members)
         offline = [u for u in members if u != message.sender_id and not manager.is_online(u)]
         if chat.kind == "support":
             offline = support_push_targets(db, chat, message, offline)
+        offline = [u for u in offline if u not in mentioned]  # they get the mention push instead
         if offline:
             send_push(offline, notification_for(db, message))
+        if mentioned:  # a mention always pushes, even with the app open
+            note = notification_for(db, message)
+            note["title"] = f"@ {note['title']} mentioned you"
+            note["tag"] = f"mention-{message.id}"
+            send_push(mentioned, note)
     return out
 
 
@@ -461,7 +482,46 @@ def list_my_chats(me: User = Depends(get_current_user), db: Session = Depends(ge
 
 @router.get("/{chat_id}", response_model=ChatOut)
 def get_chat(chat_id: int, me: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return chat_out(db, get_member_chat(db, chat_id, me), me)
+    out = chat_out(db, get_member_chat(db, chat_id, me), me)
+    out.pinned = messages_out(db, list(db.scalars(
+        select(Message).where(Message.chat_id == chat_id, Message.pinned_at.is_not(None))
+        .order_by(Message.pinned_at)
+    )))
+    return out
+
+
+def check_can_pin(chat: Chat, me: User) -> None:
+    """Announcements: organizers/admins. Radio: nobody. Groups, team groups, DMs: any member."""
+    if chat.kind == "radio" or (chat.kind == "announcements" and me.role not in POSTING_ROLES):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You can't pin messages in this chat")
+
+
+@router.put("/{chat_id}/messages/{message_id}/pin", response_model=MessageOut)
+def pin_message(chat_id: int, message_id: int, me: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    chat = get_member_chat(db, chat_id, me)
+    check_can_pin(chat, me)
+    message = get_reactable_message(db, chat_id, message_id, me)
+    if message.pinned_at is None:
+        # Lock the chat row: two people pinning at once can't make it 4 pins.
+        db.scalar(select(Chat.id).where(Chat.id == chat_id).with_for_update())
+        pins = db.scalar(select(func.count()).select_from(Message).where(
+            Message.chat_id == chat_id, Message.pinned_at.is_not(None)))
+        if pins >= MAX_PINS:
+            raise HTTPException(status.HTTP_409_CONFLICT, f"Up to {MAX_PINS} pinned messages. Unpin one first.")
+        message.pinned_at, message.pinned_by = datetime.now(timezone.utc), me.id
+        db.commit()
+    return broadcast_message(db, message, "message.updated")
+
+
+@router.delete("/{chat_id}/messages/{message_id}/pin", response_model=MessageOut)
+def unpin_message(chat_id: int, message_id: int, me: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    chat = get_member_chat(db, chat_id, me)
+    check_can_pin(chat, me)
+    message = get_reactable_message(db, chat_id, message_id, me)
+    if message.pinned_at is not None:
+        message.pinned_at = message.pinned_by = None
+        db.commit()
+    return broadcast_message(db, message, "message.updated")
 
 
 @router.get("/{chat_id}/messages", response_model=list[MessageOut])
@@ -728,6 +788,7 @@ def delete_message(
     message.reply_to_id = None
     message.media_key = None
     message.thumb_key = None
+    message.pinned_at = message.pinned_by = None
     message.deleted_at = datetime.now(timezone.utc)
     db.execute(Reaction.__table__.delete().where(Reaction.message_id == message.id))
     db.commit()
