@@ -61,6 +61,9 @@ class Settings(BaseSettings):
     # Sign in from JAGP Paddock (POST /auth/paddock). The same secret is set as DIWAN_SSO_SECRET on Paddock's
     # Supabase function "diwan", which signs a 2-minute ticket for the person signed in there. Empty = turned off.
     paddock_sso_secret: str = ""
+    # Paddock's read-only feed (Supabase function "diwan-feed"), fetched once a minute with the same secret. Teams,
+    # the Academy and race-day schedule, run order, qualifying times and the knockout bracket come from there.
+    paddock_feed_url: str = "https://dmwhtoaovexxygjbsjqi.supabase.co/functions/v1/diwan-feed"
 
     # Web Push (VAPID). Optional: if the keys are empty, push notifications are disabled.
     # Generate with: python scripts/generate_vapid_keys.py

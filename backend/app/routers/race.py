@@ -105,11 +105,12 @@ class TeamBrief(BaseModel):
     name: str
     number: int
     tier: str
+    paddock_id: str | None = None  # JAGP Paddock team ID (A-07); set = name and tier come from Paddock
 
 
 @router.get("/teams", response_model=list[TeamBrief])
 def list_teams(_: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return [TeamBrief(id=t.id, name=t.name, number=t.number, tier=t.tier)
+    return [TeamBrief(id=t.id, name=t.name, number=t.number, tier=t.tier, paddock_id=t.paddock_id)
             for t in db.scalars(select(Team).order_by(Team.number))]
 
 
@@ -172,6 +173,7 @@ class SessionOut(BaseModel):
     tier: str
     published_at: datetime | None  # leaderboard results public since (None = draft)
     entries: list[EntryOut]
+    from_paddock: bool = False  # mirrored from JAGP Paddock (app/paddock_sync.py): read-only here
 
 
 def _changed() -> None:
@@ -194,16 +196,25 @@ def _session_outs(db: Session, sessions: list[RaceSession]) -> list[SessionOut]:
             planned_at=e.planned_at, status=e.status, called_at=e.called_at,
         ))
     return [
-        SessionOut(id=s.id, name=s.name, tier=s.tier, published_at=s.published_at, entries=by_session[s.id])
+        SessionOut(id=s.id, name=s.name, tier=s.tier, published_at=s.published_at, entries=by_session[s.id],
+                   from_paddock=s.paddock_key is not None)
         for s in sessions
     ]
 
 
-def _get_session(db: Session, session_id: int) -> RaceSession:
+def _get_session(db: Session, session_id: int, edit: bool = False) -> RaceSession:
     session = db.get(RaceSession, session_id)
     if session is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Session not found")
+    if edit and session.paddock_key is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Managed in JAGP Paddock: change it there (paddock.jagp.live)")
     return session
+
+
+def _editable_entry(db: Session, entry: SessionEntry) -> SessionEntry:
+    """A slot of a session mirrored from Paddock can't be changed here."""
+    _get_session(db, entry.session_id, edit=True)
+    return entry
 
 
 @router.get("/sessions", response_model=list[SessionOut])
@@ -224,7 +235,7 @@ def create_session(body: SessionIn, _: User = Depends(organizer), db: Session = 
 def rename_session(
     session_id: int, body: SessionIn, _: User = Depends(organizer), db: Session = Depends(get_db)
 ):
-    session = _get_session(db, session_id)
+    session = _get_session(db, session_id, edit=True)
     if body.tier != session.tier and db.scalar(
         select(SessionEntry.id).where(SessionEntry.session_id == session.id).limit(1)
     ):
@@ -237,7 +248,7 @@ def rename_session(
 
 @router.delete("/sessions/{session_id}", status_code=204)
 def delete_session(session_id: int, _: User = Depends(organizer), db: Session = Depends(get_db)):
-    db.delete(_get_session(db, session_id))
+    db.delete(_get_session(db, session_id, edit=True))
     db.commit()
     _changed()
 
@@ -250,7 +261,7 @@ def set_entries(
 
     Teams already in the session keep their status; a slot moved later is called again.
     """
-    session = _get_session(db, session_id)
+    session = _get_session(db, session_id, edit=True)
     team_ids = [e.team_id for e in body.entries]
     if len(set(team_ids)) != len(team_ids):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "A team can only be in the list once")
@@ -285,7 +296,7 @@ def delay_session(
     session_id: int, body: DelayIn, _: User = Depends(organizer), db: Session = Depends(get_db)
 ):
     """Shift every slot that hasn't run yet (waiting / called) by N minutes."""
-    session = _get_session(db, session_id)
+    session = _get_session(db, session_id, edit=True)
     for e in db.scalars(select(SessionEntry).where(
         SessionEntry.session_id == session.id,
         SessionEntry.status.in_(("waiting", "called")),
@@ -323,6 +334,7 @@ def set_status(
     entry = db.get(SessionEntry, entry_id)
     if entry is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Slot not found")
+    _editable_entry(db, entry)
     if body.status == "called":
         call_team(db, entry, datetime.now(timezone.utc))
     else:
@@ -468,7 +480,7 @@ def _get_entry(db: Session, entry_id: int) -> SessionEntry:
 
 @router.post("/entries/{entry_id}/laps", status_code=201)
 def add_lap(entry_id: int, body: LapIn, me: User = Depends(organizer), db: Session = Depends(get_db)):
-    entry = _get_entry(db, entry_id)
+    entry = _editable_entry(db, _get_entry(db, entry_id))
     db.add(LapTime(entry_id=entry.id, ms=parse_lap(body.time), created_by=me.id))
     db.commit()
     _changed()
@@ -480,6 +492,7 @@ def delete_lap(lap_id: int, _: User = Depends(organizer), db: Session = Depends(
     lap = db.get(LapTime, lap_id)
     if lap is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Lap not found")
+    _editable_entry(db, _get_entry(db, lap.entry_id))
     db.delete(lap)
     db.commit()
     _changed()
@@ -487,7 +500,7 @@ def delete_lap(lap_id: int, _: User = Depends(organizer), db: Session = Depends(
 
 @router.put("/entries/{entry_id}/result")
 def set_result(entry_id: int, body: ResultIn, _: User = Depends(organizer), db: Session = Depends(get_db)):
-    _get_entry(db, entry_id).result_status = body.result_status
+    _editable_entry(db, _get_entry(db, entry_id)).result_status = body.result_status
     db.commit()
     _changed()
     return {"ok": True}
@@ -496,7 +509,7 @@ def set_result(entry_id: int, body: ResultIn, _: User = Depends(organizer), db: 
 @router.post("/sessions/{session_id}/publish", response_model=SessionOut)
 def publish_results(session_id: int, _: User = Depends(organizer), db: Session = Depends(get_db)):
     """Make the results public. Everyone gets ONE push, the first time only."""
-    session = _get_session(db, session_id)
+    session = _get_session(db, session_id, edit=True)
     if session.published_at is None:
         session.published_at = datetime.now(timezone.utc)
     first = not session.results_pushed
@@ -518,8 +531,56 @@ def publish_results(session_id: int, _: User = Depends(organizer), db: Session =
 @router.post("/sessions/{session_id}/unpublish", response_model=SessionOut)
 def unpublish_results(session_id: int, _: User = Depends(organizer), db: Session = Depends(get_db)):
     """Back to draft for corrections (no push when published again)."""
-    session = _get_session(db, session_id)
+    session = _get_session(db, session_id, edit=True)
     session.published_at = None
     db.commit()
     _changed()
     return _session_outs(db, [session])[0]
+
+
+# ---------- Knockout bracket (from JAGP Paddock, read-only) ----------
+
+class BracketTeam(BaseModel):
+    team_id: int | None = None
+    name: str | None = None
+    number: int | None = None
+    paddock_id: str | None = None
+    seed: int | None = None
+    bye: bool = False
+
+
+class BracketMatch(BaseModel):
+    key: str
+    a: BracketTeam
+    b: BracketTeam
+    winner: int | None = None  # Diwan team id
+
+
+class BracketRound(BaseModel):
+    name: str
+    layout: str
+    matches: list[BracketMatch]
+
+
+@router.get("/bracket", response_model=dict[str, list[BracketRound]])
+def get_bracket(_: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Round of 32 to the final for each tier, as JAGP Paddock has it (empty until qualifying times are in)."""
+    from app.paddock_sync import bracket_json
+    raw = bracket_json(db)
+    teams = {t.paddock_id: t for t in db.scalars(select(Team).where(Team.paddock_id.is_not(None)))}
+
+    def side(s: dict) -> BracketTeam:
+        t = teams.get(s.get("id"))
+        return BracketTeam(team_id=t.id if t else None, name=t.name if t else None, number=t.number if t else None,
+                           paddock_id=s.get("id"), seed=s.get("seed"), bye=bool(s.get("bye")))
+
+    out: dict[str, list[BracketRound]] = {}
+    for tier in TIERS:
+        out[tier] = [
+            BracketRound(name=r["name"], layout=r["layout"], matches=[
+                BracketMatch(key=m["key"], a=side(m["a"]), b=side(m["b"]),
+                             winner=teams[m["winner"]].id if m.get("winner") in teams else None)
+                for m in r["matches"]])
+            for r in raw.get(tier) or []
+        ]
+    return out

@@ -80,4 +80,11 @@ async def reminder_loop() -> None:
                 log.info("Called %d team(s) to the grid", called)
         except Exception:
             log.warning("Grid call check failed", exc_info=True)
+        try:
+            from app.paddock_sync import sync_once
+            changed = await run_in_threadpool(sync_once)
+            if changed:
+                log.info("Paddock sync: %s", changed)
+        except Exception:
+            log.warning("Paddock sync failed", exc_info=True)
         await asyncio.sleep(CHECK_EVERY_SECONDS)

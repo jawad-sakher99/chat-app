@@ -66,6 +66,7 @@ class TeamOut(BaseModel):
     tier: str
     invite_code: str
     member_count: int
+    paddock_id: str | None = None
 
 
 def _team_outs(db: Session, teams: list[Team]) -> list[TeamOut]:
@@ -77,7 +78,7 @@ def _team_outs(db: Session, teams: list[Team]) -> list[TeamOut]:
     return [
         TeamOut(
             id=t.id, name=t.name, number=t.number, tier=t.tier,
-            invite_code=t.invite_code, member_count=counts.get(t.id, 0),
+            invite_code=t.invite_code, member_count=counts.get(t.id, 0), paddock_id=t.paddock_id,
         )
         for t in teams
     ]
@@ -129,6 +130,8 @@ def update_team(
     db: Session = Depends(get_db),
 ):
     team = _get_team(db, team_id)
+    if team.paddock_id is not None and ((body.name and body.name != team.name) or (body.tier and body.tier != team.tier)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Managed in JAGP Paddock: change it there (paddock.jagp.live)")
     event = None
     if body.name and body.name != team.name:
         team.name = body.name
@@ -159,6 +162,8 @@ def regenerate_team_code(team_id: int, db: Session = Depends(get_db)):
 def delete_team(team_id: int, db: Session = Depends(get_db)):
     """Delete the team and its group chat. Its members stay, without a team."""
     team = _get_team(db, team_id)
+    if team.paddock_id is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Managed in JAGP Paddock: change it there (paddock.jagp.live)")
     chat = _team_chat(db, team)
     members = member_ids(db, chat.id) if chat else []
     chat_id = chat.id if chat else None
