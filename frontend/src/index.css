@@ -2278,3 +2278,71 @@ mark {
 .helpdesk-meta {
   font-size: 0.75rem;
 }
+
+/* ---- Mentions and pins (P10.6) ---- */
+.mention {
+  color: var(--accent);
+  font-weight: 600;
+}
+.mention-me {
+  padding: 0 3px;
+  border-radius: 4px;
+  background: rgb(0 210 106 / 0.18);
+}
+.mention-list {
+  margin: 0 12px;
+  padding: 4px 0;
+  list-style: none;
+  border-radius: 8px 8px 0 0;
+  background: var(--header);
+  max-height: 220px;
+  overflow-y: auto;
+}
+.mention-list button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mention-list button.active,
+.mention-list button:hover {
+  background: var(--card);
+}
+.pin-bar {
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--border);
+  background: var(--header);
+}
+.pin-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+}
+.pin-row + .pin-row {
+  border-top: 1px solid var(--border);
+}
+.pin-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pin-text strong {
+  color: var(--text);
+}

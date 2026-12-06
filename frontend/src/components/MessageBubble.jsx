@@ -62,6 +62,28 @@ function FileAttachment({ m }) {
 }
 
 export const REACTIONS = ['❤️', '😂', '👍', '😮', '😢', '🙏'] // must match the backend
+// Same rule as the backend's MENTION_RE (chats.py).
+const MENTION = /(?<![\w@])@([A-Za-z0-9_]{3,30})(?!\w)/g
+
+// Message text with @mentions of chat members highlighted (mine stronger).
+function TextWithMentions({ text, usernames, myUsername }) {
+  if (!usernames?.size || !text.includes('@')) return text
+  const parts = []
+  let last = 0
+  for (const m of text.matchAll(MENTION)) {
+    const name = m[1].toLowerCase()
+    if (!usernames.has(name)) continue
+    parts.push(text.slice(last, m.index))
+    parts.push(
+      <span key={m.index} className={`mention ${name === myUsername ? 'mention-me' : ''}`}>
+        {m[0]}
+      </span>,
+    )
+    last = m.index + m[0].length
+  }
+  parts.push(text.slice(last))
+  return parts
+}
 
 // One chat bubble with its ⌄ action menu.
 //   actions: [{ id, label }] shown in the menu; onAction(id, message) runs one
@@ -80,6 +102,8 @@ export default function MessageBubble({
   onReact, // onReact(message, emoji): toggles my reaction
   onOpenImage, // onOpenImage(url, caption)
   onMediaError, // the presigned link expired or failed: ask the parent to refresh
+  usernames, // Set of members' usernames (lowercase), for @mentions
+  myUsername,
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const deleted = Boolean(m.deleted_at)
@@ -158,6 +182,7 @@ export default function MessageBubble({
             {senderName}
           </span>
         )}
+        {m.pinned_at && !deleted && <span className="bubble-forwarded">📌 Pinned</span>}
         {m.forwarded && !deleted && <span className="bubble-forwarded">↪ Forwarded</span>}
         {m.reply_to && !deleted && (
           <button
@@ -208,7 +233,11 @@ export default function MessageBubble({
             🚫 {mine ? 'You deleted this message' : 'This message was deleted'}
           </span>
         ) : (
-          m.text && <span className="bubble-text">{m.text}</span>
+          m.text && (
+            <span className="bubble-text">
+              <TextWithMentions text={m.text} usernames={usernames} myUsername={myUsername} />
+            </span>
+          )
         )}
         <span className="bubble-time">
           {m.edited_at && !deleted && <span className="edited-label">edited</span>}

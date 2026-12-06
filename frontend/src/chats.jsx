@@ -147,6 +147,9 @@ export const chatTitle = (chat) =>
 export const isOrganizer = (user) => ['organizer', 'admin'].includes(user.role)
 export const canPost = (chat, user) =>
   chat.kind === 'radio' ? false : chat.kind !== 'announcements' || isOrganizer(user)
+// Pins (P10.6): organizers in Announcements, any member elsewhere, nobody in the Radio.
+export const canPin = (chat, user) =>
+  chat.kind !== 'radio' && (chat.kind !== 'announcements' || isOrganizer(user))
 export const isManaged = (chat) => ['announcements', 'team', 'radio', 'support'].includes(chat.kind)
 // Announcements stay pinned on top; the rest keep their order (latest activity first).
 export const pinAnnouncements = (chats) => [

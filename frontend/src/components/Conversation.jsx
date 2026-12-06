@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import {
+  canPin,
   canPost,
   chatAvatarUser,
   chatTitle,
@@ -45,6 +46,8 @@ export default function Conversation({ chatId }) {
   const jumpId = Number(params.get('m')) || null
 
   const [chat, setChat] = useState(null)
+  const [pins, setPins] = useState([]) // pinned messages (max 3), oldest pin first
+  const [mention, setMention] = useState(null) // { query, start, index } while typing "@na…"
   const [readState, setReadState] = useState([]) // [{user_id, last_read_message_id}]
   const lastMarked = useRef(0) // highest id we've already reported as read
   const [messages, setMessages] = useState([])
@@ -97,6 +100,7 @@ export default function Conversation({ chatId }) {
       .then(([c, msgs, newer]) => {
         if (cancelled) return
         setChat(c)
+        setPins(c.pinned)
         setReadState(c.read_state)
         if (jumpId) {
           setMessages([...msgs, ...newer])
@@ -125,6 +129,7 @@ export default function Conversation({ chatId }) {
         api(`/chats/${chatId}/messages`),
       ])
       setChat(c)
+      setPins(c.pinned)
       setReadState(c.read_state)
       if (!hasNewerRef.current) setMessages((prev) => mergeById(prev, latest))
     } catch {
@@ -141,6 +146,12 @@ export default function Conversation({ chatId }) {
       if (event.message.kind === 'system') refreshChat() // members or name changed
     } else if (event.type === 'message.updated' && event.message.chat_id === chatId) {
       const updated = event.message
+      setPins((prev) => {
+        const rest = prev.filter((p) => p.id !== updated.id)
+        return updated.pinned_at
+          ? [...rest, updated].sort((a, b) => a.pinned_at.localeCompare(b.pinned_at))
+          : rest
+      })
       setMessages((prev) =>
         mergeById(prev, [updated]).map((m) =>
           // Keep quotes of this message in sync (edited text / deleted).
@@ -323,6 +334,10 @@ export default function Conversation({ chatId }) {
 
   function onTextChange(e) {
     setText(e.target.value)
+    // "@na" right before the cursor opens the member picker.
+    const before = e.target.value.slice(0, e.target.selectionStart)
+    const at = before.match(/(?:^|\s)@([A-Za-z0-9_]{0,30})$/)
+    setMention(at ? { query: at[1].toLowerCase(), start: before.length - at[1].length - 1, index: 0 } : null)
     const now = Date.now()
     if (e.target.value.trim() && now - lastTypingSent.current > TYPING_SEND_EVERY_MS) {
       lastTypingSent.current = now
@@ -330,7 +345,47 @@ export default function Conversation({ chatId }) {
     }
   }
 
+  // Members matching what's typed after "@" (max 6, not me).
+  function mentionOptions() {
+    if (!mention || !chat) return []
+    const q = mention.query
+    return chat.members
+      .filter((m) => m.id !== user.id)
+      .filter((m) => !q || m.username.toLowerCase().startsWith(q) || displayName(m).toLowerCase().includes(q))
+      .slice(0, 6)
+  }
+
+  function pickMention(member) {
+    const end = mention.start + 1 + mention.query.length
+    const next = `${text.slice(0, mention.start)}@${member.username} ${text.slice(end)}`
+    setText(next)
+    setMention(null)
+    requestAnimationFrame(() => {
+      const pos = mention.start + member.username.length + 2
+      input.current?.focus()
+      input.current?.setSelectionRange(pos, pos)
+    })
+  }
+
   function onKeyDown(e) {
+    const options = mentionOptions()
+    if (options.length) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        const d = e.key === 'ArrowDown' ? 1 : -1
+        setMention({ ...mention, index: (mention.index + d + options.length) % options.length })
+        return
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault()
+        pickMention(options[mention.index] ?? options[0])
+        return
+      }
+      if (e.key === 'Escape') {
+        setMention(null)
+        return
+      }
+    }
     // Enter sends, Shift+Enter makes a new line (isComposing: don't send mid-IME input).
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault()
@@ -504,6 +559,13 @@ export default function Conversation({ chatId }) {
       input.current?.focus()
     } else if (action === 'forward') {
       setForwarding(m)
+    } else if (action === 'pin' || action === 'unpin') {
+      try {
+        const updated = await api(`/chats/${chatId}/messages/${m.id}/pin`, { method: action === 'pin' ? 'PUT' : 'DELETE' })
+        setMessages((prev) => mergeById(prev, [updated]))
+      } catch (err) {
+        setError(err.message)
+      }
     } else if (action === 'edit') {
       setReplyTo(null)
       setEditing(m)
@@ -531,6 +593,7 @@ export default function Conversation({ chatId }) {
 
   const other = chat.other_user
   const membersById = Object.fromEntries(chat.members.map((m) => [m.id, m]))
+  const usernames = new Set(chat.members.map((m) => m.username.toLowerCase()))
   const nameOf = (id) =>
     id === user.id ? 'You' : membersById[id] ? displayName(membersById[id]) : 'Former member'
   const typingNow = typingLabel(chat, typing, user.id)
@@ -550,6 +613,9 @@ export default function Conversation({ chatId }) {
       { id: 'reply', label: 'Reply' },
       { id: 'forward', label: 'Forward' },
     ]
+    if (canPin(chat, user)) {
+      actions.push(m.pinned_at ? { id: 'unpin', label: 'Unpin' } : { id: 'pin', label: 'Pin' })
+    }
     if (m.sender_id === user.id) {
       const age = Date.now() - new Date(m.created_at).getTime()
       if (m.kind === 'text' && age < EDIT_WINDOW_MS) actions.push({ id: 'edit', label: 'Edit' })
@@ -614,6 +680,18 @@ export default function Conversation({ chatId }) {
         </div>
       )}
 
+      {pins.length > 0 && (
+        <div className="pin-bar" aria-label="Pinned messages">
+          {pins.map((p) => (
+            <button key={p.id} type="button" className="pin-row" onClick={() => openHit(p)} title="Go to pinned message">
+              <span aria-hidden="true">📌</span>
+              <span className="pin-text">
+                <strong>{nameOf(p.sender_id)}:</strong> {messagePreview(p)}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="messages-wrap">
       {searchOpen && searchQuery.trim() && (
         <div className="conversation-search-results">
@@ -664,6 +742,8 @@ export default function Conversation({ chatId }) {
                   onReact={react}
                   onOpenImage={(src, alt) => setViewing({ src, alt })}
                   onMediaError={onMediaError}
+                  usernames={usernames}
+                  myUsername={user.username}
                 />
               )}
             </Fragment>
@@ -751,6 +831,24 @@ export default function Conversation({ chatId }) {
             </button>
           )}
         </div>
+      )}
+      {mentionOptions().length > 0 && (
+        <ul className="mention-list" role="listbox" aria-label="Mention someone">
+          {mentionOptions().map((m, i) => (
+            <li key={m.id} role="option" aria-selected={i === mention.index}>
+              <button
+                type="button"
+                className={i === mention.index ? 'active' : ''}
+                onMouseDown={(e) => e.preventDefault()} // keep the textarea focused
+                onClick={() => pickMention(m)}
+              >
+                <Avatar user={m} size={24} />
+                <span>{displayName(m)}</span>
+                <span className="muted">@{m.username}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
       {!canPost(chat, user) ? (
         <p className="composer-locked">📣 Only organizers can post announcements.</p>
