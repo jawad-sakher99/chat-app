@@ -12,8 +12,9 @@ S = settings.paddock_sso_secret
 def ticket(**kw):
     now = int(time.time())
     c = {"iss": "paddock", "aud": "diwan", "typ": "paddock", "iat": now, "exp": now + 120, "sub": "rana@example.org",
-         "name": "Rana Hijazi", "role": "participant", "team": {"name": "Falcon Dynamics", "tier": "AUTONOMA"}, "jti": str(uuid.uuid4())}
+         "name": "Rana Hijazi", "role": "participant", "team": {"name": "Falcon Dynamics", "tier": "AUTONOMA"}, "jti": str(uuid.uuid4()), "email_verified": True}
     c.update(kw); secret = c.pop("_secret", S)
+    c = {k: v for k, v in c.items() if v is not None}  # None = leave the claim out
     return jwt.encode(c, secret, algorithm="HS256")
 
 db = SessionLocal()
@@ -37,6 +38,18 @@ for name, kw in [("wrong secret", {"_secret": "nope-nope-nope-nope-nope-nope-nop
     r = c.post("/auth/paddock", json={"ticket": ticket(**kw)}); ok.append((name, r.status_code == 401, r.status_code))
 r = c.post("/auth/paddock", json={"ticket": jwt.encode({"sub": "1", "ver": 0, "typ": "access", "exp": int(time.time()) + 60}, settings.jwt_secret, algorithm="HS256")})
 ok.append(("Diwan login token is not a ticket", r.status_code == 401, r.status_code))
+for name, kw in [("email_verified missing", {"email_verified": None}), ("email_verified false", {"email_verified": False}),
+                 ("email_verified as string refused", {"email_verified": "true"}), ("jti missing", {"jti": None}), ("jti empty", {"jti": ""})]:
+    r = c.post("/auth/paddock", json={"ticket": ticket(**kw)}); ok.append((name, r.status_code == 401, r.status_code))
+t = ticket(); r1 = c.post("/auth/paddock", json={"ticket": t}); r2 = c.post("/auth/paddock", json={"ticket": t})
+ok.append(("ticket is single-use", r1.status_code == 200 and r2.status_code == 401, (r1.status_code, r2.status_code)))
+admin = User(email="paddock-admin@example.org", username=f"padm_{uuid.uuid4().hex[:8]}", password_hash="x", role="admin")
+db.add(admin); db.commit()
+try:
+    r = c.post("/auth/paddock", json={"ticket": ticket(sub="Paddock-Admin@example.org", role="organizer", team=None)})
+    ok.append(("existing admin refused", r.status_code == 403 and "password" in r.text, (r.status_code, r.text[:100])))
+finally:
+    db.delete(admin); db.commit()
 settings.paddock_sso_secret = ""
 r = c.post("/auth/paddock", json={"ticket": ticket()}); ok.append(("off when no secret", r.status_code == 401, r.status_code))
 for n, good, info in ok: print("PASS" if good else "FAIL", n, "" if good else info)

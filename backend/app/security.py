@@ -1,4 +1,6 @@
 import secrets
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
@@ -62,20 +64,37 @@ def decode_access_token(token: str) -> tuple[int, int] | None:
         return None
 
 
-def decode_paddock_ticket(ticket: str) -> dict | None:
-    """Claims of a ticket signed by JAGP Paddock's "diwan" function, or None.
+# Used Paddock ticket ids (jti -> exp), kept until the ticket expires.
+# shortcut: lives in this one process (like ratelimit.py and realtime.py) and is forgotten on restart; with several
+# API servers, move it to a database table or Redis.
+_used_jti: dict[str, int] = {}
+_jti_lock = threading.Lock()
 
-    HS256 with the shared PADDOCK_SSO_SECRET, issuer "paddock", audience "diwan", at most a few minutes old.
+
+def decode_paddock_ticket(ticket: str) -> dict | None:
+    """Claims of a ticket signed by JAGP Paddock's "diwan" function, or None. A valid ticket is used up here.
+
+    HS256 with the shared PADDOCK_SSO_SECRET, issuer "paddock", audience "diwan", at most a few minutes old,
+    email_verified true, and a jti that was not used before (single-use).
     """
     if not settings.paddock_sso_secret:
         return None
     try:
         p = jwt.decode(ticket, settings.paddock_sso_secret, algorithms=["HS256"], audience="diwan",
-                       issuer="paddock", options={"require": ["exp", "iat", "sub"]})
+                       issuer="paddock", options={"require": ["exp", "iat", "sub", "jti"]})
     except jwt.PyJWTError:
         return None
     if p.get("typ") != "paddock" or p.get("role") not in ("organizer", "participant"):
         return None
+    if p.get("email_verified") is not True or not isinstance(p["jti"], str) or not p["jti"]:
+        return None
+    now = int(time.time())
+    with _jti_lock:
+        for j in [j for j, exp in _used_jti.items() if exp < now]:
+            del _used_jti[j]
+        if p["jti"] in _used_jti:
+            return None
+        _used_jti[p["jti"]] = int(p["exp"])
     return p
 
 
