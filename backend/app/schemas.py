@@ -162,7 +162,7 @@ class MessageOut(BaseModel):
     id: int
     chat_id: int
     sender_id: int
-    kind: str  # "text" | "image" | "voice" | "system"
+    kind: str  # "text" | "image" | "voice" | "video" | "file" | "system"
     text: str  # for images: the caption ("" if none)
     created_at: datetime
     forwarded: bool = False
@@ -170,7 +170,11 @@ class MessageOut(BaseModel):
     media_width: int | None = None
     media_height: int | None = None
     media_type: str | None = None  # e.g. "audio/webm" (voice notes)
-    media_duration_ms: int | None = None  # voice notes
+    media_duration_ms: int | None = None  # voice notes, videos
+    media_name: str | None = None  # files: original name
+    media_size: int | None = None  # videos, files: bytes
+    thumb_url: str | None = None  # videos: poster image (presigned)
+    download_url: str | None = None  # videos: same file, saved instead of played
     edited_at: datetime | None = None
     deleted_at: datetime | None = None  # set = "This message was deleted"
     reply_to: ReplyPreview | None = None  # filled in by messages_out()
@@ -188,6 +192,39 @@ class MessageCreate(BaseModel):
         if not v:
             raise ValueError("Message can't be empty")
         return v
+
+
+class UploadStart(BaseModel):
+    """Ask for a direct-upload link (video or file)."""
+
+    kind: str = Field(pattern="^(video|file)$")
+    name: str = Field(min_length=1, max_length=200)
+    size: int = Field(ge=1)
+    thumb_size: int | None = Field(default=None, ge=1)  # videos: first-frame JPEG
+
+
+class UploadLink(BaseModel):
+    url: str
+    headers: dict[str, str]  # send exactly these with the PUT
+
+
+class UploadTicket(BaseModel):
+    key: str
+    upload: UploadLink
+    thumb: UploadLink | None = None
+
+
+class MediaCreate(BaseModel):
+    """Create the message once the browser's upload finished."""
+
+    key: str = Field(max_length=255)
+    name: str = Field(min_length=1, max_length=200)
+    caption: str = Field(default="", max_length=1000)
+    has_thumb: bool = False
+    duration_ms: int | None = Field(default=None, ge=1)
+    width: int | None = Field(default=None, ge=1, le=10000)
+    height: int | None = Field(default=None, ge=1, le=10000)
+    reply_to_id: int | None = None
 
 
 class MessageEdit(BaseModel):

@@ -12,7 +12,7 @@ from sqlalchemy import delete, distinct, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import channels
+from app import channels, storage
 from app.database import get_db
 from app.deps import get_current_user, require_role
 from app.models import (
@@ -333,6 +333,10 @@ def stats(db: Session = Depends(get_db)):
         .group_by(Team.id)
         .order_by(Team.number)
     ).all()
+    try:
+        storage_bytes, storage_objects = storage.total_size()
+    except Exception:  # storage down: show the rest of the stats anyway
+        storage_bytes = storage_objects = None
     return {
         "users_total": db.scalar(select(func.count()).select_from(User)),
         "users_by_role": dict(db.execute(select(User.role, func.count()).group_by(User.role)).all()),
@@ -345,4 +349,6 @@ def stats(db: Session = Depends(get_db)):
             )
         ),
         "messages_per_day": [{"day": d.isoformat(), "messages": c} for d, c in per_day],
+        "storage_bytes": storage_bytes,
+        "storage_objects": storage_objects,
     }

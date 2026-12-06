@@ -12,6 +12,7 @@ from app.database import get_db
 from app.audio import MAX_VOICE_BYTES, MAX_VOICE_MS, InvalidAudio, detect_audio
 from app.deps import get_current_user, require_role
 from app.images import InvalidImage, make_chat_image
+from app import media
 from app.models import POSTING_ROLES, Chat, ChatMember, Message, Reaction, User
 from app.push import send_push
 from app.realtime import manager, publish
@@ -22,6 +23,7 @@ from app.schemas import (
     GroupCreate,
     GroupRename,
     MarkRead,
+    MediaCreate,
     MembersAdd,
     MessageCreate,
     MessageEdit,
@@ -31,6 +33,8 @@ from app.schemas import (
     ReactionSet,
     ReadState,
     ReplyPreview,
+    UploadStart,
+    UploadTicket,
 )
 
 router = APIRouter(prefix="/chats", tags=["chats"])
@@ -104,7 +108,14 @@ def messages_out(db: Session, messages: list[Message]) -> list[MessageOut]:
     for m in messages:
         out = MessageOut.model_validate(m)
         if m.media_key and not m.deleted_at:
-            out.media_url = storage.presigned_url(m.media_key)
+            # Files always download (never rendered by the browser); videos play inline.
+            out.media_url = storage.presigned_url(
+                m.media_key, m.media_name if m.kind == "file" else None
+            )
+            if m.kind == "video":
+                out.download_url = storage.presigned_url(m.media_key, m.media_name or "video")
+            if m.thumb_key:
+                out.thumb_url = storage.presigned_url(m.thumb_key)
         out.reactions = [
             ReactionGroup(emoji=emoji, user_ids=ids)
             for emoji, ids in reactions.get(m.id, {}).items()
@@ -131,6 +142,10 @@ def notification_for(db: Session, message: Message) -> dict:
         body = f"📷 {message.text}" if message.text else "📷 Photo"
     elif message.kind == "voice":
         body = "🎤 Voice message"
+    elif message.kind == "video":
+        body = f"🎥 {message.text}" if message.text else "🎥 Video"
+    elif message.kind == "file":
+        body = f"📎 {message.media_name}"
     else:
         body = message.text[:200]
     return {
@@ -571,6 +586,75 @@ def send_voice(
     return broadcast_message(db, message)
 
 
+@router.post("/{chat_id}/uploads", response_model=UploadTicket)
+def start_upload(
+    chat_id: int,
+    body: UploadStart,
+    me: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Step 1 of a video/file: a short-lived link to upload straight to storage.
+
+    The API never holds the file. The link only accepts exactly `size` bytes of the
+    allowed type; step 2 (POST .../messages/media) checks the stored object.
+    """
+    get_postable_chat(db, chat_id, me)
+    try:
+        ext = media.check_new(body.kind, body.name, body.size)
+    except media.InvalidUpload as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e))
+    types, _ = media.limits(body.kind)
+    key = media.new_key(chat_id, me.id, ext)
+    disposition = media.content_disposition(body.name) if body.kind == "file" else None
+    ticket = UploadTicket(key=key, upload=storage.presigned_put(key, body.size, types[ext], disposition))
+    if body.kind == "video" and body.thumb_size:
+        if body.thumb_size > media.MAX_THUMB_BYTES:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Thumbnail is too large")
+        ticket.thumb = storage.presigned_put(media.thumb_key(key), body.thumb_size, "image/jpeg")
+    return ticket
+
+
+@router.post(
+    "/{chat_id}/messages/media", response_model=MessageOut, status_code=status.HTTP_201_CREATED
+)
+def send_media(
+    chat_id: int,
+    body: MediaCreate,
+    me: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Step 2 of a video/file: check the uploaded object, then create the message."""
+    get_postable_chat(db, chat_id, me)
+    check_reply_target(db, chat_id, body.reply_to_id)
+    try:
+        kind, ext = media.kind_of_key(body.key, chat_id, me.id)
+        size = media.check_upload(body.key, kind, ext)
+    except media.InvalidUpload as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e))
+    thumb = media.thumb_key(body.key) if kind == "video" and body.has_thumb else None
+    if thumb and not media.check_thumb(thumb):
+        thumb = None
+    video = kind == "video"
+    message = Message(
+        chat_id=chat_id,
+        sender_id=me.id,
+        kind=kind,
+        text=body.caption.strip(),
+        reply_to_id=body.reply_to_id,
+        media_key=body.key,
+        media_type=media.limits(kind)[0][ext],
+        media_name=body.name.strip(),
+        media_size=size,
+        thumb_key=thumb,
+        media_width=body.width if video else None,
+        media_height=body.height if video else None,
+        media_duration_ms=min(body.duration_ms, media.MAX_VIDEO_MS) if video and body.duration_ms else None,
+    )
+    db.add(message)
+    db.commit()
+    return broadcast_message(db, message)
+
+
 @router.patch("/{chat_id}/messages/{message_id}", response_model=MessageOut)
 def edit_message(
     chat_id: int,
@@ -617,19 +701,21 @@ def delete_message(
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Message not found")
     else:
         message = get_own_message(db, chat_id, message_id, me)
-    media_key = message.media_key
+    media_key, thumb = message.media_key, message.thumb_key
     message.text = ""
     message.reply_to_id = None
     message.media_key = None
+    message.thumb_key = None
     message.deleted_at = datetime.now(timezone.utc)
     db.execute(Reaction.__table__.delete().where(Reaction.message_id == message.id))
     db.commit()
     # Forwarded copies share the same file: only remove it when nothing uses it any more.
     if media_key and not db.scalar(select(Message.id).where(Message.media_key == media_key).limit(1)):
-        try:
-            storage.delete_object(media_key)
-        except Exception:
-            log.warning("Could not delete media %s", media_key, exc_info=True)
+        for key in filter(None, (media_key, thumb)):
+            try:
+                storage.delete_object(key)
+            except Exception:
+                log.warning("Could not delete media %s", key, exc_info=True)
     return broadcast_message(db, message, "message.updated")
 
 
@@ -714,6 +800,9 @@ def forward_message(
             media_height=original.media_height,
             media_type=original.media_type,
             media_duration_ms=original.media_duration_ms,
+            media_name=original.media_name,
+            media_size=original.media_size,
+            thumb_key=original.thumb_key,
             forwarded=True,
         )
         for target in targets
