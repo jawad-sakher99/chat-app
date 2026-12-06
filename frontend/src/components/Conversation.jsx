@@ -19,6 +19,7 @@ import ImageViewer from './ImageViewer'
 import { formatDuration, useVoiceRecorder } from '../useVoiceRecorder'
 import MessageBubble from './MessageBubble'
 import MessageSearch from './MessageSearch'
+import { KINDS, checkFile, formatSize, sendUpload } from '../upload'
 
 const PAGE_SIZE = 50 // must match the backend default
 const AROUND = 25 // opening a search result: this many messages before and after it
@@ -68,6 +69,12 @@ export default function Conversation({ chatId }) {
   const [highlightId, setHighlightId] = useState(null)
   const [photo, setPhoto] = useState(null) // { file, url } picked but not sent yet
   const [viewing, setViewing] = useState(null) // { src, alt } open in the image viewer
+  // Video / file picked but not sent yet: { kind, file }. upload: { progress, error } while sending.
+  const [attach, setAttach] = useState(null)
+  const [upload, setUpload] = useState(null)
+  const [attachMenu, setAttachMenu] = useState(false)
+  const pickKind = useRef('photo') // which attach option opened the file picker
+  const uploadAbort = useRef(null)
   const refreshedFor = useRef(new Set()) // message ids whose expired links we've refreshed
   const fileInput = useRef(null)
   const voice = useVoiceRecorder()
@@ -269,7 +276,8 @@ export default function Conversation({ chatId }) {
 
   async function send() {
     const body = text.trim()
-    if ((!body && !photo) || sending) return
+    if ((!body && !photo && !attach) || sending) return
+    if (attach) return sendAttachment(body)
     setSending(true)
     try {
       if (photo) {
@@ -376,6 +384,64 @@ export default function Conversation({ chatId }) {
     setError('')
     setPhoto({ file, url: URL.createObjectURL(file) })
     input.current?.focus()
+  }
+
+  function openPicker(kind) {
+    setAttachMenu(false)
+    pickKind.current = kind
+    fileInput.current.accept = kind === 'photo' ? 'image/jpeg,image/png,image/webp,image/gif' : KINDS[kind].accept
+    fileInput.current.click()
+  }
+
+  function pickFile(file) {
+    if (!file) return
+    if (pickKind.current === 'photo') return pickPhoto(file)
+    const problem = checkFile(pickKind.current, file)
+    if (problem) {
+      setError(problem)
+      return
+    }
+    setEditing(null)
+    setPhoto(null)
+    setError('')
+    setUpload(null)
+    setAttach({ kind: pickKind.current, file })
+    input.current?.focus()
+  }
+
+  // Upload the picked video/file straight to storage, then post it. Caption = the text box.
+  async function sendAttachment(caption) {
+    const controller = new AbortController()
+    uploadAbort.current = controller
+    setSending(true)
+    setUpload({ progress: 0, error: '' })
+    try {
+      const message = await sendUpload(chatId, attach.kind, attach.file, {
+        caption,
+        replyToId: replyTo?.id,
+        signal: controller.signal,
+        onProgress: (progress) => setUpload({ progress, error: '' }),
+      })
+      setAttach(null)
+      setUpload(null)
+      setText('')
+      setReplyTo(null)
+      showSent(message)
+      setError('')
+      reloadChats()
+    } catch (err) {
+      // Cancelled: keep the file so it can be sent again; failed: show Retry.
+      setUpload(err.name === 'AbortError' ? null : { progress: 0, error: err.message })
+    } finally {
+      uploadAbort.current = null
+      setSending(false)
+    }
+  }
+
+  function removeAttach() {
+    uploadAbort.current?.abort()
+    setAttach(null)
+    setUpload(null)
   }
 
   // Paste a screenshot straight into the message box.
@@ -656,6 +722,36 @@ export default function Conversation({ chatId }) {
           </button>
         </div>
       )}
+      {attach && (
+        <div className="photo-preview attach-preview">
+          <span className="attach-icon" aria-hidden="true">{attach.kind === 'video' ? '🎥' : '📎'}</span>
+          <div className="attach-info">
+            <strong>{attach.file.name}</strong>
+            <span>
+              {formatSize(attach.file.size)}
+              {upload?.error ? '' : upload ? ` · uploading ${Math.round(upload.progress * 100)}%` : ' · add a caption, then send'}
+            </span>
+            {upload && !upload.error && (
+              <progress max="1" value={upload.progress} aria-label="Upload progress" />
+            )}
+            {upload?.error && <span className="auth-error">{upload.error}</span>}
+          </div>
+          {upload?.error && (
+            <button type="button" className="text-btn" onClick={() => send()}>
+              Retry
+            </button>
+          )}
+          {upload && !upload.error ? (
+            <button type="button" className="text-btn" onClick={() => uploadAbort.current?.abort()}>
+              Cancel
+            </button>
+          ) : (
+            <button type="button" className="icon-btn" onClick={removeAttach} aria-label="Remove attachment">
+              ✕
+            </button>
+          )}
+        </div>
+      )}
       {!canPost(chat, user) ? (
         <p className="composer-locked">📣 Only organizers can post announcements.</p>
       ) : voice.recording ? (
@@ -680,23 +776,33 @@ export default function Conversation({ chatId }) {
             send()
           }}
         >
-          <button
-            type="button"
-            className="icon-btn attach-btn"
-            onClick={() => fileInput.current.click()}
-            disabled={Boolean(editing)}
-            aria-label="Attach photo"
-            title="Attach photo"
-          >
-            📎
-          </button>
+          <div className="attach-wrap">
+            <button
+              type="button"
+              className="icon-btn attach-btn"
+              onClick={() => setAttachMenu((o) => !o)}
+              disabled={Boolean(editing) || sending}
+              aria-label="Attach"
+              aria-haspopup="menu"
+              aria-expanded={attachMenu}
+              title="Attach photo, video or file"
+            >
+              📎
+            </button>
+            {attachMenu && (
+              <div className="menu attach-menu" role="menu">
+                <button type="button" role="menuitem" onClick={() => openPicker('photo')}>📷 Photo</button>
+                <button type="button" role="menuitem" onClick={() => openPicker('video')}>🎥 Video</button>
+                <button type="button" role="menuitem" onClick={() => openPicker('file')}>📄 File</button>
+              </div>
+            )}
+          </div>
           <input
             ref={fileInput}
             type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif"
             hidden
             onChange={(e) => {
-              pickPhoto(e.target.files?.[0])
+              pickFile(e.target.files?.[0])
               e.target.value = ''
             }}
           />
@@ -706,13 +812,13 @@ export default function Conversation({ chatId }) {
             onChange={onTextChange}
             onKeyDown={onKeyDown}
             onPaste={onPaste}
-            placeholder={photo ? 'Add a caption…' : 'Type a message'}
+            placeholder={photo || attach ? 'Add a caption…' : 'Type a message'}
             aria-label="Message"
             rows={Math.min(5, text.split('\n').length)}
             maxLength={4000}
             autoFocus
           />
-          {!text.trim() && !photo && !editing ? (
+          {!text.trim() && !photo && !attach && !editing ? (
             // Empty box: the send button becomes a microphone, like WhatsApp.
             <button
               type="button"
@@ -728,7 +834,7 @@ export default function Conversation({ chatId }) {
             <button
               type="submit"
               className="send-btn"
-              disabled={(!text.trim() && !photo) || sending}
+              disabled={(!text.trim() && !photo && !attach) || sending}
               aria-label={editing ? 'Save edit' : 'Send'}
               title={editing ? 'Save edit' : 'Send'}
             >

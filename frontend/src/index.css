@@ -1252,6 +1252,111 @@ a.chat-row.active {
 .attach-btn {
   align-self: center;
 }
+/* Attach menu (photo / video / file) opens upwards from the composer. */
+.attach-wrap {
+  position: relative;
+  align-self: center;
+}
+.attach-menu {
+  top: auto;
+  bottom: 44px;
+  left: 0;
+}
+.attach-preview .attach-icon {
+  font-size: 1.8rem;
+}
+.attach-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.attach-info strong {
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attach-info progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--accent);
+}
+/* Video and file messages */
+.bubble-video {
+  width: min(300px, 60vw);
+  margin-bottom: 4px;
+}
+.bubble-video video,
+.video-fallback {
+  display: block;
+  width: 100%;
+  max-height: 360px;
+  border-radius: 6px;
+  background: #000;
+}
+.video-fallback {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+.video-fallback img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.35;
+}
+.video-fallback span {
+  position: relative;
+}
+.media-download {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 0.8rem;
+  color: var(--accent);
+}
+.file-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(300px, 60vw);
+  margin-bottom: 4px;
+  padding: 10px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.25);
+  color: var(--text);
+  text-decoration: none;
+}
+.file-icon {
+  font-size: 1.8rem;
+}
+.file-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.file-meta strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9rem;
+}
+.file-meta span {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+.file-dl {
+  color: var(--accent);
+  font-size: 1.1rem;
+}
 .image-viewer {
   max-width: 100vw;
   max-height: 100vh;

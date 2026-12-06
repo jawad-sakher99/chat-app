@@ -121,6 +121,8 @@ export function typingLabel(chat, typing, myId) {
 export function messagePreview(m) {
   if (!m) return ''
   if (m.kind === 'image') return m.text ? `📷 ${m.text}` : '📷 Photo'
+  if (m.kind === 'video') return m.text ? `🎥 ${m.text}` : '🎥 Video'
+  if (m.kind === 'file') return `📎 ${m.media_name ?? 'File'}`
   if (m.kind === 'voice') {
     return m.media_duration_ms ? `🎤 Voice message (${formatDuration(m.media_duration_ms)})` : '🎤 Voice message'
   }

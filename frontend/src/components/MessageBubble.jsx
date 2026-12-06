@@ -3,6 +3,63 @@ import { messagePreview } from '../chats'
 import { timeOf } from '../time'
 import { colorFor } from './Avatar'
 import VoicePlayer from './VoicePlayer'
+import { extOf, formatSize } from '../upload'
+
+const FILE_ICONS = { pdf: '📕', doc: '📝', docx: '📝', xls: '📊', xlsx: '📊', csv: '📊', ppt: '📽️', pptx: '📽️', zip: '🗜️' }
+
+// Inline player. If this browser can't play the file (e.g. iPhone HEVC .mov on Android
+// Chrome), it shows the poster and a Download link instead.
+function VideoAttachment({ m, onMediaError }) {
+  const [failed, setFailed] = useState(false)
+  const [src, setSrc] = useState(m.media_url)
+  if (src !== m.media_url) {
+    // Fresh links after an expired one: try playing again.
+    setSrc(m.media_url)
+    setFailed(false)
+  }
+  const ratio = m.media_width && m.media_height ? `${m.media_width} / ${m.media_height}` : '16 / 9'
+  return (
+    <div className="bubble-video">
+      {failed ? (
+        <div className="video-fallback" style={{ aspectRatio: ratio }}>
+          {m.thumb_url && <img src={m.thumb_url} alt="" />}
+          <span>Can't play this video here</span>
+        </div>
+      ) : (
+        <video
+          src={m.media_url}
+          poster={m.thumb_url ?? undefined}
+          controls
+          playsInline
+          preload={m.thumb_url ? 'none' : 'metadata'}
+          style={{ aspectRatio: ratio }}
+          onError={() => {
+            setFailed(true)
+            onMediaError(m.id) // maybe only the link expired: the parent fetches fresh ones
+          }}
+        />
+      )}
+      <a className="media-download" href={m.download_url} target="_blank" rel="noopener noreferrer">
+        ⬇ Download{m.media_size ? ` · ${formatSize(m.media_size)}` : ''}
+      </a>
+    </div>
+  )
+}
+
+function FileAttachment({ m }) {
+  return (
+    <a className="file-card" href={m.media_url} target="_blank" rel="noopener noreferrer" title={`Download ${m.media_name}`}>
+      <span className="file-icon" aria-hidden="true">{FILE_ICONS[extOf(m.media_name ?? '')] ?? '📄'}</span>
+      <span className="file-meta">
+        <strong>{m.media_name}</strong>
+        <span>
+          {extOf(m.media_name ?? '').toUpperCase()} · {formatSize(m.media_size)}
+        </span>
+      </span>
+      <span className="file-dl" aria-hidden="true">⬇</span>
+    </a>
+  )
+}
 
 export const REACTIONS = ['❤️', '😂', '👍', '😮', '😢', '🙏'] // must match the backend
 
@@ -144,6 +201,8 @@ export default function MessageBubble({
             onError={() => onMediaError(m.id)}
           />
         )}
+        {m.kind === 'video' && m.media_url && !deleted && <VideoAttachment m={m} onMediaError={onMediaError} />}
+        {m.kind === 'file' && m.media_url && !deleted && <FileAttachment m={m} />}
         {deleted ? (
           <span className="bubble-text deleted-text">
             🚫 {mine ? 'You deleted this message' : 'This message was deleted'}
