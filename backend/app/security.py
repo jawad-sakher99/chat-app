@@ -62,6 +62,23 @@ def decode_access_token(token: str) -> tuple[int, int] | None:
         return None
 
 
+def decode_paddock_ticket(ticket: str) -> dict | None:
+    """Claims of a ticket signed by JAGP Paddock's "diwan" function, or None.
+
+    HS256 with the shared PADDOCK_SSO_SECRET, issuer "paddock", audience "diwan", at most a few minutes old.
+    """
+    if not settings.paddock_sso_secret:
+        return None
+    try:
+        p = jwt.decode(ticket, settings.paddock_sso_secret, algorithms=["HS256"], audience="diwan",
+                       issuer="paddock", options={"require": ["exp", "iat", "sub"]})
+    except jwt.PyJWTError:
+        return None
+    if p.get("typ") != "paddock" or p.get("role") not in ("organizer", "participant"):
+        return None
+    return p
+
+
 SIGNUP_TOKEN_MINUTES = 30
 
 

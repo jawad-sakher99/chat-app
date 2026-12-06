@@ -32,6 +32,12 @@ class SignupVerified(BaseModel):
     signup_token: str
 
 
+class PaddockTicket(BaseModel):
+    """A sign-in ticket from JAGP Paddock (routers/auth.py: paddock_login)."""
+
+    ticket: str = Field(max_length=4000)
+
+
 class SignupComplete(BaseModel):
     """Step 3: create the account."""
 
