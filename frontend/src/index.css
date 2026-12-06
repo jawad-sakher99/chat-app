@@ -2132,3 +2132,86 @@ mark {
 .st-on_track { background: var(--accent); color: var(--accent-text); }
 .st-done { background: #2a2d33; color: var(--text); }
 .st-skipped { background: var(--danger-bg); color: var(--danger); }
+
+/* ---- Race tab: leaderboard (P10.4) ---- */
+.lb-list {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+.lb-list li {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--border);
+}
+.lb-main {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.lb-rank {
+  width: 36px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.lb-p1 .lb-rank {
+  color: var(--accent);
+}
+.lb-team {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lb-best {
+  font-family: var(--font-mono);
+}
+.lb-gap {
+  width: 64px;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+.lb-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 0 46px;
+}
+.lap-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 2px 1px 6px;
+  border-radius: 4px;
+  background: var(--card);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+.lap-chip button {
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.lap-form {
+  display: flex;
+  gap: 2px;
+}
+.lap-form input,
+.lb-edit select {
+  width: 90px;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+}

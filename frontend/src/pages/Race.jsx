@@ -5,6 +5,7 @@ import { useAuth } from '../auth'
 import { isOrganizer } from '../chats'
 import { FLAGS, useRaceSessions, useTrackFlag } from '../race'
 import RaceGrid, { MySlot } from '../components/RaceGrid'
+import Leaderboard from '../components/Leaderboard'
 import { useRealtimeEvents } from '../realtime'
 import { timeOf } from '../time'
 
@@ -44,6 +45,7 @@ export default function Race() {
         </div>
         {error && <p className="auth-error">{error}</p>}
         <RaceGrid sessions={sessions} organizer={organizer} tier={tier} teams={teams} />
+        <Leaderboard sessions={sessions?.filter((s) => !tier || s.tier === tier)} organizer={organizer} />
       </div>
     </div>
   )

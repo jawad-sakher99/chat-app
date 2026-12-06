@@ -43,3 +43,11 @@ export function useRaceSessions() {
   useRealtimeEvents((e) => (e.type === 'race.changed' || e.type === 'resync') && load())
   return { sessions, error, reload: load }
 }
+
+// 83456 -> "1:23.456"
+export const formatLap = (ms) => {
+  if (ms == null) return '–'
+  const m = Math.floor(ms / 60000)
+  const s = ((ms % 60000) / 1000).toFixed(3).padStart(6, '0')
+  return `${m}:${s}`
+}
