@@ -86,8 +86,8 @@ each response (`Server-Timing` header).
 - **Sign in from JAGP Paddock** (optional): set `PADDOCK_SSO_SECRET` on the API to the same long random value as
   `DIWAN_SSO_SECRET` on Paddock's Supabase. Paddock's chat button then opens `<diwan>/#paddock=<ticket>` (a 2-minute
   signed ticket); `POST /auth/paddock` logs that person in by email, or makes their account (organizer, or participant
-  in the Diwan team with the same name). The ticket must carry `email_verified: true` and a unique `jti` (each ticket
-  works once); admin accounts are refused (they sign in with their password). Check it locally with
+  in the Diwan team with the same name). The ticket must carry `email_verified: true`, a unique `jti` (each ticket
+  works once) and `exp - iat` of at most 300 s; admin accounts are refused (they sign in with their password). Check it locally with
   `scripts/check_paddock_login.py`.
 
 Secrets live only in `.env` files (git-ignored) and in the hosts' dashboards.

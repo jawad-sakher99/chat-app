@@ -41,6 +41,10 @@ ok.append(("Diwan login token is not a ticket", r.status_code == 401, r.status_c
 for name, kw in [("email_verified missing", {"email_verified": None}), ("email_verified false", {"email_verified": False}),
                  ("email_verified as string refused", {"email_verified": "true"}), ("jti missing", {"jti": None}), ("jti empty", {"jti": ""})]:
     r = c.post("/auth/paddock", json={"ticket": ticket(**kw)}); ok.append((name, r.status_code == 401, r.status_code))
+now = int(time.time())
+for name, kw, want in [("lifetime over 300 s refused", {"iat": now, "exp": now + 301}, 401), ("lifetime 300 s ok", {"iat": now, "exp": now + 300}, 200),
+                       ("iat 60 s in future refused", {"iat": now + 60, "exp": now + 120}, 401), ("iat 20 s in future ok (skew)", {"iat": now + 20, "exp": now + 120}, 200)]:
+    r = c.post("/auth/paddock", json={"ticket": ticket(**kw)}); ok.append((name, r.status_code == want, r.status_code))
 t = ticket(); r1 = c.post("/auth/paddock", json={"ticket": t}); r2 = c.post("/auth/paddock", json={"ticket": t})
 ok.append(("ticket is single-use", r1.status_code == 200 and r2.status_code == 401, (r1.status_code, r2.status_code)))
 admin = User(email="paddock-admin@example.org", username=f"padm_{uuid.uuid4().hex[:8]}", password_hash="x", role="admin")

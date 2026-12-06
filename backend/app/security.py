@@ -74,14 +74,14 @@ _jti_lock = threading.Lock()
 def decode_paddock_ticket(ticket: str) -> dict | None:
     """Claims of a ticket signed by JAGP Paddock's "diwan" function, or None. A valid ticket is used up here.
 
-    HS256 with the shared PADDOCK_SSO_SECRET, issuer "paddock", audience "diwan", at most a few minutes old,
-    email_verified true, and a jti that was not used before (single-use).
+    HS256 with the shared PADDOCK_SSO_SECRET, issuer "paddock", audience "diwan", at most 300 s of life (exp - iat),
+    iat not in the future (30 s skew), email_verified true, and a jti that was not used before (single-use).
     """
     if not settings.paddock_sso_secret:
         return None
     try:
         p = jwt.decode(ticket, settings.paddock_sso_secret, algorithms=["HS256"], audience="diwan",
-                       issuer="paddock", options={"require": ["exp", "iat", "sub", "jti"]})
+                       issuer="paddock", options={"require": ["exp", "iat", "sub", "jti"], "verify_iat": False})  # iat checked below, with skew
     except jwt.PyJWTError:
         return None
     if p.get("typ") != "paddock" or p.get("role") not in ("organizer", "participant"):
@@ -89,6 +89,9 @@ def decode_paddock_ticket(ticket: str) -> dict | None:
     if p.get("email_verified") is not True or not isinstance(p["jti"], str) or not p["jti"]:
         return None
     now = int(time.time())
+    # at most 5 minutes of life, and not signed in the future (30 s for clock differences)
+    if not isinstance(p["iat"], (int, float)) or p["exp"] - p["iat"] > 300 or p["iat"] > now + 30:
+        return None
     with _jti_lock:
         for j in [j for j, exp in _used_jti.items() if exp < now]:
             del _used_jti[j]
