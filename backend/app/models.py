@@ -15,7 +15,8 @@ ORGANIZER_CODE_KEY = "organizer_invite_code"  # app_settings key
 # direct = 1-to-1, group = normal group (admins create), announcements = the one channel
 # everyone is in (organizers post), team = auto-created per team. The last two are
 # managed by the system: members can't rename, add people or leave.
-CHAT_KINDS = ("direct", "group", "announcements", "team", "radio")
+# support = Help Desk thread: one per team (or per user without a team) + all organizers (P10.5).
+CHAT_KINDS = ("direct", "group", "announcements", "team", "radio", "support")
 POSTING_ROLES = ("organizer", "admin")  # who may write in Announcements; Radio members
 AUDIENCES = ("all", "COCKPIT", "AUTONOMA", "organizers")  # who sees a schedule event
 # Full-text config for message search (Message.search_tsv, migration 0018, routers/search.py).
@@ -124,6 +125,15 @@ class Chat(Base):
     # For 1-to-1 chats: "<smaller user id>:<bigger user id>". The unique constraint
     # guarantees one chat per pair, even if both people start it at the same moment.
     direct_key: Mapped[str | None] = mapped_column(String(40), unique=True)
+    # Help Desk threads (P10.5): whose thread it is (a team, or one user without a team).
+    support_team_id: Mapped[int | None] = mapped_column(
+        ForeignKey("teams.id", ondelete="CASCADE"), unique=True
+    )
+    support_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), unique=True
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolved_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

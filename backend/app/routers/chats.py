@@ -165,13 +165,33 @@ def broadcast_message(db: Session, message: Message, event: str = "message.new")
     """
     db.refresh(message)  # make sure id / created_at from the database are loaded
     out = messages_out(db, [message])[0]
+    chat = db.get(Chat, message.chat_id)
     members = member_ids(db, message.chat_id)
-    publish(members, {"type": event, "message": out.model_dump(mode="json")})
+    # chat_kind: organizers' apps keep Help Desk threads out of the chat list (inbox instead).
+    publish(members, {"type": event, "message": out.model_dump(mode="json"), "chat_kind": chat.kind})
     if event == "message.new" and message.kind != "system":
         offline = [u for u in members if u != message.sender_id and not manager.is_online(u)]
+        if chat.kind == "support":
+            offline = support_push_targets(db, chat, message, offline)
         if offline:
             send_push(offline, notification_for(db, message))
     return out
+
+
+def support_push_targets(db: Session, chat: Chat, message: Message, offline: list[int]) -> list[int]:
+    """Help Desk: a question pushes organizers (+ teammates); an answer pushes only the team.
+
+    A new question also reopens a resolved thread.
+    """
+    sender = db.get(User, message.sender_id)
+    if sender.role in POSTING_ROLES:
+        organizers = set(db.scalars(select(User.id).where(User.role.in_(POSTING_ROLES))))
+        return [u for u in offline if u not in organizers]
+    if chat.resolved_at is not None:
+        chat.resolved_at = chat.resolved_by = None
+        db.commit()
+        publish(member_ids(db, chat.id), {"type": "support.changed", "chat_id": chat.id})
+    return offline
 
 
 def get_own_message(db: Session, chat_id: int, message_id: int, me: User) -> Message:
@@ -431,6 +451,8 @@ def list_my_chats(me: User = Depends(get_current_user), db: Session = Depends(ge
         .join(ChatMember, (ChatMember.chat_id == Chat.id) & (ChatMember.user_id == me.id))
         .outerjoin(last, true())
         .where(last.id.is_not(None) | Chat.kind.in_(("announcements", "team", "radio")))
+        # Organizers see Help Desk threads in their inbox (/support/inbox), not here.
+        .where(Chat.kind != "support" if me.role in POSTING_ROLES else true())
         .order_by((Chat.kind == "announcements").desc(), last.id.desc().nulls_last())
     ).all()
     chats = [chat for chat, _ in rows]

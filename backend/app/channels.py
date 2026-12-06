@@ -39,6 +39,48 @@ def sync_radio(db: Session, user: User) -> None:
         db.delete(member)
 
 
+def sync_support(db: Session, user: User) -> None:
+    """Organizers + admins are in every Help Desk thread; others only in their own. Caller commits."""
+    db.flush()
+    threads = db.scalars(select(Chat).where(Chat.kind == "support")).all()
+    mine = {c.id for c in threads if c.support_user_id == user.id or (
+        user.team_id is not None and c.support_team_id == user.team_id)}
+    current = set(db.scalars(select(ChatMember.chat_id).where(
+        ChatMember.user_id == user.id, ChatMember.chat_id.in_([c.id for c in threads]))))
+    for chat in threads:
+        should = user.role in POSTING_ROLES or chat.id in mine
+        if should and chat.id not in current:
+            _join(db, chat, user)
+        elif not should and chat.id in current:
+            db.delete(db.get(ChatMember, (chat.id, user.id)))
+
+
+def sync_role_chats(db: Session, user: User) -> None:
+    """After a role change: Radio and Help Desk memberships. Caller commits."""
+    sync_radio(db, user)
+    sync_support(db, user)
+
+
+def support_thread(db: Session, user: User) -> Chat:
+    """The user's Help Desk thread (their team's, or their own without a team), created on first use."""
+    owner = Chat.support_team_id == user.team_id if user.team_id is not None else Chat.support_user_id == user.id
+    chat = db.scalar(select(Chat).where(Chat.kind == "support", owner))
+    if chat is not None:
+        return chat
+    if user.team_id is not None:
+        team = db.get(Team, user.team_id)
+        chat = Chat(is_group=True, kind="support", name=team.name, support_team_id=team.id)
+        askers = db.scalars(select(User).where(User.team_id == team.id, User.role.not_in(POSTING_ROLES)))
+    else:
+        chat = Chat(is_group=True, kind="support", name=user.display_name or user.username, support_user_id=user.id)
+        askers = [user]
+    db.add(chat)
+    db.flush()
+    for u in [*askers, *db.scalars(select(User).where(User.role.in_(POSTING_ROLES)))]:
+        _join(db, chat, u)
+    return chat
+
+
 def create_team_chat(db: Session, team: Team) -> Chat:
     chat = Chat(is_group=True, kind="team", name=team.name, team_id=team.id)
     db.add(chat)
@@ -60,4 +102,4 @@ def join_default_chats(db: Session, user: User) -> None:
         team_chat = db.scalar(select(Chat).where(Chat.kind == "team", Chat.team_id == user.team_id))
         if team_chat is not None:
             _join(db, team_chat, user)
-    sync_radio(db, user)
+    sync_role_chats(db, user)

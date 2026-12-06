@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.reminders import reminder_loop
-from app.routers import admin, auth, chats, push, race, schedule, search, users, ws
+from app.routers import admin, auth, chats, push, race, schedule, search, support, users, ws
 
 # Our own `app.*` loggers (e.g. push results) at INFO; uvicorn configures only its own.
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -66,6 +66,7 @@ app.include_router(admin.router)
 app.include_router(schedule.router)
 app.include_router(search.router)
 app.include_router(race.router)
+app.include_router(support.router)
 
 
 @app.get("/health")
