@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { api } from '../api'
 import { useAuth } from '../auth'
+import { useSupportInbox } from '../support'
 import {
   chatAvatarUser,
   chatTitle,
@@ -35,6 +37,9 @@ export default function ChatList() {
   const [pushError, setPushError] = useState('')
   const [query, setQuery] = useState('')
   const navigate = useNavigate()
+  // Organizers: unread Help Desk questions (badge on 🛟).
+  const { items: inbox } = useSupportInbox(isOrganizer(user), user.id)
+  const supportUnread = (inbox ?? []).reduce((n, i) => n + i.unread_count, 0)
   const term = query.trim().toLowerCase()
   // Filtered in the browser on every keystroke: the chat list is already loaded.
   const shown = pinAnnouncements((chats ?? []).filter((c) => c.kind !== 'radio')).filter(
@@ -61,6 +66,16 @@ export default function ChatList() {
       localStorage.setItem('push-prompt-dismissed', '1')
     } catch {
       /* ignore */
+    }
+  }
+
+  // Participants: open (or create) the team's Help Desk thread.
+  async function openHelpDesk() {
+    try {
+      const chat = await api('/support/mine', { method: 'POST' })
+      navigate(`/chats/${chat.id}`)
+    } catch (err) {
+      setPushError(err.message)
     }
   }
 
@@ -92,6 +107,12 @@ export default function ChatList() {
           {isOrganizer(user) && (
             <Link to="/radio" className="icon-btn desktop-only" title="Radio" aria-label="Radio">
               📻
+            </Link>
+          )}
+          {isOrganizer(user) && (
+            <Link to="/helpdesk" className="icon-btn badge-host" title="Help Desk" aria-label={`Help Desk${supportUnread ? `, ${supportUnread} unread` : ''}`}>
+              🛟
+              {supportUnread > 0 && <span className="unread-badge icon-badge">{supportUnread > 99 ? '99+' : supportUnread}</span>}
             </Link>
           )}
           {user.role === 'admin' && (
@@ -152,6 +173,12 @@ export default function ChatList() {
       )}
       {error && <p className="auth-error list-error">{error}</p>}
       {chats === null && !error && <p className="search-hint">Loading chats…</p>}
+      {chats && !isOrganizer(user) && !term && !chats.some((c) => c.kind === 'support') && (
+        <button type="button" className="ask-organizers" onClick={openHelpDesk}>
+          🛟 Ask organizers
+          <span className="muted">Questions go to every organizer</span>
+        </button>
+      )}
       {chats?.length === 0 && (
         <p className="search-hint">
           No chats yet. Tap 💬 to find a friend and say hi.

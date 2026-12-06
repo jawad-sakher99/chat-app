@@ -49,6 +49,7 @@ export default function App() {
             <Route path="/schedule" element={null} />
             <Route path="/radio" element={null} />
             <Route path="/race" element={null} />
+            <Route path="/helpdesk" element={null} />
             <Route path="/chats/:chatId" element={null} />
             <Route path="/chats/:chatId/info" element={null} />
           </Route>

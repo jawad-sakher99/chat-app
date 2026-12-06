@@ -64,6 +64,8 @@ export function ChatsProvider({ children }) {
         })
       }, TYPING_SHOWN_MS)
     } else if (event.type === 'message.new') {
+      // Organizers handle Help Desk threads in the inbox, not in the chat list.
+      if (event.chat_kind === 'support' && isOrganizer(user)) return
       const msg = event.message
       stopTyping(msg.chat_id, msg.sender_id) // their message arrived: they stopped typing
       const known = chatsRef.current?.some((c) => c.id === msg.chat_id)
@@ -131,7 +133,13 @@ export function messagePreview(m) {
 
 // Title and avatar "user" for a chat (1-to-1: the other person; groups later).
 export const chatTitle = (chat) =>
-  chat.is_group ? chat.name : chat.other_user ? displayName(chat.other_user) : 'Deleted user'
+  chat.kind === 'support'
+    ? `Help Desk · ${chat.name}`
+    : chat.is_group
+    ? chat.name
+    : chat.other_user
+    ? displayName(chat.other_user)
+    : 'Deleted user'
 
 // JAGP chat rules (the server enforces them too; this only hides what wouldn't work).
 // Announcements: only organizers/admins post. Announcements + team groups are managed
@@ -139,7 +147,7 @@ export const chatTitle = (chat) =>
 export const isOrganizer = (user) => ['organizer', 'admin'].includes(user.role)
 export const canPost = (chat, user) =>
   chat.kind === 'radio' ? false : chat.kind !== 'announcements' || isOrganizer(user)
-export const isManaged = (chat) => ['announcements', 'team', 'radio'].includes(chat.kind)
+export const isManaged = (chat) => ['announcements', 'team', 'radio', 'support'].includes(chat.kind)
 // Announcements stay pinned on top; the rest keep their order (latest activity first).
 export const pinAnnouncements = (chats) => [
   ...chats.filter((c) => c.kind === 'announcements'),

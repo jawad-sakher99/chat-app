@@ -2215,3 +2215,66 @@ mark {
   font-family: var(--font-mono);
   font-size: 0.8rem;
 }
+
+/* ---- Help Desk (P10.5) ---- */
+.ask-organizers {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  margin: 6px 12px;
+  padding: 10px 14px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.ask-organizers .muted {
+  font-weight: 400;
+  font-size: 0.8rem;
+}
+.badge-host {
+  position: relative;
+}
+.icon-badge {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  min-width: 17px;
+  height: 17px;
+  font-size: 0.65rem;
+  padding: 0 4px;
+}
+.helpdesk-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.helpdesk-item.is-resolved {
+  opacity: 0.7;
+}
+.helpdesk-link {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--text);
+  text-decoration: none;
+}
+.helpdesk-time {
+  margin-left: auto;
+  font-size: 0.75rem;
+}
+.helpdesk-preview {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.helpdesk-meta {
+  font-size: 0.75rem;
+}
