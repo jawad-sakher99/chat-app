@@ -344,7 +344,8 @@ class MarkRead(BaseModel):
 class ChatOut(BaseModel):
     id: int
     is_group: bool
-    kind: str  # direct | group | announcements | team
+    kind: str  # direct | group | announcements | team | radio | support
+    team_id: int | None = None  # team groups: the team (link to its team page)
     name: str | None  # groups only
     other_user: PublicUserOut | None  # 1-to-1 chats: the person you're talking to
     members: list[PublicUserOut]  # everyone in the chat, including me

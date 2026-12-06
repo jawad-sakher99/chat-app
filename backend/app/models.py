@@ -43,6 +43,10 @@ class Team(Base):
     tier: Mapped[str] = mapped_column(String(10))
     # Stored as plain text (normalized, no dash): the admin must be able to show/copy it again.
     invite_code: Mapped[str] = mapped_column(String(16), unique=True)
+    # Team page (P10.8): editable by the team's members and admins.
+    description: Mapped[str | None] = mapped_column(String(300))
+    photo_key: Mapped[str | None] = mapped_column(String(255))
+    car_photo_key: Mapped[str | None] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

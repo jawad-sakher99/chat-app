@@ -321,6 +321,7 @@ def build_chat_outs(
                 id=c.id,
                 is_group=c.is_group,
                 kind=c.kind,
+                team_id=c.team_id,
                 name=c.name,
                 other_user=None if c.is_group else other,
                 members=member_outs,
