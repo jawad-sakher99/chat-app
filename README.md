@@ -83,4 +83,9 @@ each response (`Server-Timing` header).
 - **Storage:** Backblaze B2, private bucket (`S3_*` variables).
 - `CORS_ORIGINS` is a JSON list of every frontend origin. `VITE_API_URL` is baked in at build time.
 
+- **Sign in from JAGP Paddock** (optional): set `PADDOCK_SSO_SECRET` on the API to the same long random value as
+  `DIWAN_SSO_SECRET` on Paddock's Supabase. Paddock's chat button then opens `<diwan>/#paddock=<ticket>` (a 2-minute
+  signed ticket); `POST /auth/paddock` logs that person in by email, or makes their account (organizer, or participant
+  in the Diwan team with the same name). Check it locally with `scripts/check_paddock_login.py`.
+
 Secrets live only in `.env` files (git-ignored) and in the hosts' dashboards.

@@ -58,6 +58,10 @@ class Settings(BaseSettings):
     s3_secret_access_key: str
     s3_url_expire_seconds: int = 60 * 60  # how long a download link stays valid
 
+    # Sign in from JAGP Paddock (POST /auth/paddock). The same secret is set as DIWAN_SSO_SECRET on Paddock's
+    # Supabase function "diwan", which signs a 2-minute ticket for the person signed in there. Empty = turned off.
+    paddock_sso_secret: str = ""
+
     # Web Push (VAPID). Optional: if the keys are empty, push notifications are disabled.
     # Generate with: python scripts/generate_vapid_keys.py
     vapid_public_key: str = ""

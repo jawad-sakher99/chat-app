@@ -7,8 +7,10 @@ Sign-up has three steps, so the account is only created for a verified email:
 The invite code decides the role: a team's code -> participant in that team,
 the organizer code -> organizer.
 """
+import re
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -19,6 +21,7 @@ from app.mailer import EmailError, send_email
 from app.models import ORGANIZER_CODE_KEY, AppSetting, Team, User
 from app.schemas import (
     LoginRequest,
+    PaddockTicket,
     PasswordForgot,
     PasswordReset,
     SignupComplete,
@@ -31,8 +34,10 @@ from app.schemas import (
 from app.security import (
     create_access_token,
     create_signup_token,
+    decode_paddock_ticket,
     decode_signup_token,
     hash_password,
+    new_invite_code,
     normalize_invite_code,
     verify_password,
 )
@@ -169,6 +174,60 @@ def password_reset(body: PasswordReset, request: Request, db: Session = Depends(
     user.password_hash = hash_password(body.password)
     user.token_version += 1  # log out every other session
     db.commit()
+    return _logged_in(user)
+
+
+def _free_username(db: Session, email: str) -> str:
+    """A username for a new account made from a Paddock sign-in: the email's first part, made unique."""
+    base = re.sub(r"[^a-z0-9_]", "_", email.split("@")[0].lower()).strip("_")[:24] or "jagp"
+    if len(base) < 3:
+        base = f"{base}_jagp"
+    name, n = base, 1
+    while db.scalar(select(User.id).where(User.username == name)):
+        n += 1
+        name = f"{base}_{n}"
+    return name
+
+
+@router.post("/paddock", response_model=TokenResponse)
+def paddock_login(body: PaddockTicket, request: Request, db: Session = Depends(get_db)):
+    """Sign in with a ticket from JAGP Paddock: the person is already signed in there.
+
+    Matched by email: an existing Diwan account is simply logged in (its role and team are left as they are).
+    Otherwise an account is made with the role Paddock gives (organizer or participant) and, for a team member, the
+    Diwan team with the same name, if there is one. The account has a random password; "Forgot password" sets one.
+    """
+    ratelimit.limit(request, "paddock", 30, 60)
+    claims = decode_paddock_ticket(body.ticket)
+    if claims is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "This Paddock sign-in has expired. Open Diwan from Paddock again.")
+    email = str(claims["sub"]).strip().lower()
+    user = db.scalar(select(User).where(func.lower(User.email) == email))
+    if user is None:
+        team_id = None
+        team_name = (claims.get("team") or {}).get("name") if isinstance(claims.get("team"), dict) else None
+        if claims["role"] == "participant" and team_name:
+            team_id = db.scalar(select(Team.id).where(func.lower(Team.name) == team_name.strip().lower()))
+        user = User(
+            email=email,
+            username=_free_username(db, email),
+            display_name=" ".join(str(claims.get("name") or "").split())[:50] or None,
+            password_hash=hash_password(new_invite_code() + new_invite_code()),
+            role=claims["role"],
+            team_id=team_id,
+        )
+        db.add(user)
+        try:
+            channels.join_default_chats(db, user)
+            db.commit()
+        except IntegrityError:  # the same person opened Diwan twice at once
+            db.rollback()
+            user = db.scalar(select(User).where(func.lower(User.email) == email))
+            if user is None:
+                raise HTTPException(status.HTTP_409_CONFLICT, "Try again")
+        db.refresh(user)
+    if user.is_banned:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, BANNED)
     return _logged_in(user)
 
 
