@@ -54,6 +54,18 @@ def send_due_reminders(now: datetime | None = None) -> int:
         return len(due)
 
 
+def send_due_grid_calls() -> int:
+    """Call to grid (P10.3): automatic call 10 min before each slot."""
+    from app.realtime import manager, publish
+    from app.routers.race import send_due_calls
+
+    with SessionLocal() as db:
+        n = send_due_calls(db)
+    if n:
+        publish(manager.online_user_ids(), {"type": "race.changed"})
+    return n
+
+
 async def reminder_loop() -> None:
     while True:
         try:
@@ -62,4 +74,10 @@ async def reminder_loop() -> None:
                 log.info("Sent reminders for %d event(s)", sent)
         except Exception:
             log.warning("Reminder check failed", exc_info=True)
+        try:
+            called = await run_in_threadpool(send_due_grid_calls)
+            if called:
+                log.info("Called %d team(s) to the grid", called)
+        except Exception:
+            log.warning("Grid call check failed", exc_info=True)
         await asyncio.sleep(CHECK_EVERY_SECONDS)

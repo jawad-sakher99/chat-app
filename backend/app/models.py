@@ -264,3 +264,41 @@ class TrackFlag(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+SLOT_STATUSES = ("waiting", "called", "on_track", "done", "skipped")
+
+
+class RaceSession(Base):
+    """A race session ("Practice 1", "Final") for one tier (P10.3). Its entries are the run order."""
+
+    __tablename__ = "race_sessions"
+    __table_args__ = (CheckConstraint(f"tier IN {TIERS}", name="ck_race_sessions_tier"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(60))
+    tier: Mapped[str] = mapped_column(String(10))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class SessionEntry(Base):
+    """One team's slot in a session: position in the run order, planned time, status."""
+
+    __tablename__ = "session_entries"
+    __table_args__ = (
+        CheckConstraint(f"status IN {SLOT_STATUSES}", name="ck_session_entries_status"),
+        Index("uq_session_entries_team", "session_id", "team_id", unique=True),
+        Index("ix_session_entries_team_id", "team_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    session_id: Mapped[int] = mapped_column(ForeignKey("race_sessions.id", ondelete="CASCADE"))
+    team_id: Mapped[int] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"))
+    position: Mapped[int] = mapped_column(Integer)
+    planned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    status: Mapped[str] = mapped_column(String(10), default="waiting", server_default="waiting")
+    # The automatic "you're up in 10 min" was sent (reset when the slot is moved later).
+    auto_called: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    called_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
