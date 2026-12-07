@@ -7,6 +7,7 @@ from app.main import app
 from app.database import SessionLocal
 from app.models import Team, User
 from app.config import settings
+from app.security import hash_password
 
 S = settings.paddock_sso_secret
 def ticket(**kw):
@@ -51,6 +52,9 @@ for name, kw, want in [("lifetime over 300 s refused", {"iat": now, "exp": now +
     r = c.post("/auth/paddock", json={"ticket": ticket(**kw)}); ok.append((name, r.status_code == want, r.status_code))
 t = ticket(); r1 = c.post("/auth/paddock", json={"ticket": t}); r2 = c.post("/auth/paddock", json={"ticket": t})
 ok.append(("ticket is single-use", r1.status_code == 200 and r2.status_code == 401, (r1.status_code, r2.status_code)))
+u.password_hash = hash_password("pw-check-123"); db.commit()  # PR #3 broke this: login() used Paddock's `claims`
+r = c.post("/auth/login", json={"email": "rana@example.org", "password": "pw-check-123"})
+ok.append(("password login still works", r.status_code == 200 and r.json()["user"]["role"] == "organizer", (r.status_code, r.text[:100])))
 admin = User(email="paddock-admin@example.org", username=f"padm_{uuid.uuid4().hex[:8]}", password_hash="x", role="admin")
 db.add(admin); db.commit()
 try:

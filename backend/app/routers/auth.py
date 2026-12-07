@@ -148,11 +148,6 @@ def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)):
     ratelimit.undo(fail_key)
     if user.is_banned:
         raise HTTPException(status.HTTP_403_FORBIDDEN, BANNED)
-    if claims["role"] == "organizer" and user.role == "participant":
-        user.role = "organizer"
-        channels.sync_role_chats(db, user)  # into the organizers' Radio + Help Desk threads
-        db.commit()
-        db.refresh(user)
     return _logged_in(user)
 
 
