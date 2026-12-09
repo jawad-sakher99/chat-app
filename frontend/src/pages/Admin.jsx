@@ -95,6 +95,7 @@ function TeamsTab() {
   const [teams, setTeams] = useState(null)
   const [users, setUsers] = useState([])
   const [orgCode, setOrgCode] = useState('')
+  const [friendCode, setFriendCode] = useState('')
   const [open, setOpen] = useState(null) // team id whose members are shown
   const [form, setForm] = useState({ name: '', number: '', tier: 'COCKPIT' })
   const { busy, error, run } = useAction()
@@ -102,14 +103,16 @@ function TeamsTab() {
   const load = useCallback(
     () =>
       run('load', async () => {
-        const [t, u, o] = await Promise.all([
+        const [t, u, o, f] = await Promise.all([
           api('/admin/teams'),
           api('/admin/users'),
           api('/admin/organizer-code'),
+          api('/admin/friend-code'),
         ])
         setTeams(t)
         setUsers(u)
         setOrgCode(o.invite_code)
+        setFriendCode(f.invite_code)
       }),
     [run],
   )
@@ -165,6 +168,12 @@ function TeamsTab() {
     if (res) setOrgCode(res.invite_code)
   }
 
+  async function newFriendCode() {
+    if (!window.confirm('New friends code? The old code stops working.')) return
+    const res = await run('friend', () => api('/admin/friend-code', { method: 'POST' }))
+    if (res) setFriendCode(res.invite_code)
+  }
+
   return (
     <>
       {error && <p className="auth-error">{error}</p>}
@@ -176,6 +185,18 @@ function TeamsTab() {
           <code className="invite-code">{formatCode(orgCode)}</code>
           <CopyButton text={formatCode(orgCode)} />
           <button type="button" className="text-btn" onClick={newOrgCode} disabled={busy !== null}>
+            New code
+          </button>
+        </div>
+      </section>
+
+      <section className="admin-card">
+        <h3>Friends invite code</h3>
+        <p className="muted">Gives a normal account with no team. Share it with friends, not with teams.</p>
+        <div className="code-row">
+          <code className="invite-code">{formatCode(friendCode)}</code>
+          <CopyButton text={formatCode(friendCode)} />
+          <button type="button" className="text-btn" onClick={newFriendCode} disabled={busy !== null}>
             New code
           </button>
         </div>
