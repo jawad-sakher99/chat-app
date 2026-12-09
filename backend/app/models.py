@@ -19,6 +19,8 @@ ORGANIZER_CODE_KEY = "organizer_invite_code"  # app_settings key
 CHAT_KINDS = ("direct", "group", "announcements", "team", "radio", "support")
 POSTING_ROLES = ("organizer", "admin")  # who may write in Announcements; Radio members
 AUDIENCES = ("all", "COCKPIT", "AUTONOMA", "organizers")  # who sees a schedule event
+# Who from JAGP Paddock joins a shared group automatically (chats.paddock_audience, set by admins)
+PADDOCK_AUDIENCES = ("all", "organizers", "participants", "COCKPIT", "AUTONOMA")
 # Full-text config for message search (Message.search_tsv, migration 0018, routers/search.py).
 FTS_CONFIG = "english"
 
@@ -83,6 +85,8 @@ class User(Base):
     is_banned: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     # Part of every login token. Bumping it (password reset) logs out all old sessions.
     token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Signed in through JAGP Paddock at least once (POST /auth/paddock): joins the groups admins share with Paddock.
+    from_paddock: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
     # Profile. The UI shows display_name, falling back to username when it's empty.
     display_name: Mapped[str | None] = mapped_column(String(50))
@@ -128,6 +132,8 @@ class Chat(Base):
         ForeignKey("teams.id", ondelete="SET NULL"), unique=True
     )
     name: Mapped[str | None] = mapped_column(String(50))  # groups only
+    # Groups only: which people from JAGP Paddock join automatically (PADDOCK_AUDIENCES), or None. Set by admins.
+    paddock_audience: Mapped[str | None] = mapped_column(String(15))
     # For 1-to-1 chats: "<smaller user id>:<bigger user id>". The unique constraint
     # guarantees one chat per pair, even if both people start it at the same moment.
     direct_key: Mapped[str | None] = mapped_column(String(40), unique=True)

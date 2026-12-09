@@ -7,7 +7,7 @@ import { displayName } from '../components/Avatar'
 
 // Admin page (/admin, admins only): teams + invite codes, users, broadcast, stats.
 // Every action is checked again by the server (/admin/* requires the admin role).
-const TABS = ['Teams', 'Users', 'Broadcast', 'Stats']
+const TABS = ['Teams', 'Users', 'Groups', 'Broadcast', 'Stats']
 const ROLES = ['participant', 'organizer', 'admin']
 const formatCode = (c) => (c ? `${c.slice(0, 4)}-${c.slice(4)}` : '')
 
@@ -47,6 +47,7 @@ export default function Admin() {
       <div className="admin-body">
         {tab === 'Teams' && <TeamsTab />}
         {tab === 'Users' && <UsersTab me={user} />}
+        {tab === 'Groups' && <GroupsTab />}
         {tab === 'Broadcast' && <BroadcastTab />}
         {tab === 'Stats' && <StatsTab />}
       </div>
@@ -460,6 +461,82 @@ function StatsTab() {
           {s.messages_per_day.length === 0 && <li className="muted">No messages yet.</li>}
         </ul>
       </section>
+    </>
+  )
+}
+
+// Shared groups for people from JAGP Paddock: pick who joins each group automatically. Everyone it fits joins now,
+// and newcomers join the next time they open Diwan from Paddock. Turning it off removes nobody.
+const PADDOCK_AUDIENCES = [
+  ['', 'Not shared'],
+  ['all', 'Everyone from Paddock'],
+  ['organizers', 'Organizers from Paddock'],
+  ['participants', 'Team members from Paddock'],
+  ['COCKPIT', 'COCKPIT teams'],
+  ['AUTONOMA', 'AUTONOMA teams'],
+]
+
+function GroupsTab() {
+  const [groups, setGroups] = useState(null)
+  const { busy, error, run } = useAction()
+
+  const load = useCallback(async () => {
+    const res = await run('load', () => api('/admin/groups'))
+    if (res) setGroups(res)
+  }, [run])
+  useEffect(() => {
+    load()
+  }, [load])
+
+  async function share(g, audience) {
+    const res = await run(g.id, () =>
+      api(`/admin/groups/${g.id}/paddock`, { method: 'PUT', body: { paddock_audience: audience || null } }),
+    )
+    if (res) setGroups((prev) => prev.map((x) => (x.id === res.id ? res : x)))
+  }
+
+  return (
+    <>
+      {error && <p className="auth-error">{error}</p>}
+      <section className="admin-card">
+        <h3>Shared with JAGP Paddock</h3>
+        <p className="muted">
+          People who sign in with their Paddock account join the groups you share with them here. Make a group first
+          (New group in the chat list), then pick who it is for.
+        </p>
+      </section>
+      {groups === null ? (
+        <p className="search-hint">Loading…</p>
+      ) : groups.length === 0 ? (
+        <p className="search-hint">No groups yet.</p>
+      ) : (
+        <ul className="admin-list">
+          {groups.map((g) => (
+            <li key={g.id} className="admin-card">
+              <div className="admin-row-head">
+                <strong>{g.name || 'Group'}</strong>
+                <span className="muted admin-sub">
+                  {g.members} {g.members === 1 ? 'member' : 'members'}
+                </span>
+              </div>
+              <div className="admin-actions">
+                <select
+                  value={g.paddock_audience || ''}
+                  onChange={(e) => share(g, e.target.value)}
+                  disabled={busy !== null}
+                  aria-label={`Who from Paddock joins ${g.name || 'this group'}`}
+                >
+                  {PADDOCK_AUDIENCES.map(([v, label]) => (
+                    <option key={v} value={v}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   )
 }

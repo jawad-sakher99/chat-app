@@ -17,6 +17,7 @@ from app.database import get_db
 from app.deps import get_current_user, require_role
 from app.models import (
     ORGANIZER_CODE_KEY,
+    PADDOCK_AUDIENCES,
     ROLES,
     TIERS,
     AppSetting,
@@ -262,6 +263,7 @@ def update_user(
     if body.role is not None:
         user.role = body.role
         channels.sync_role_chats(db, user)  # in/out of the organizers' Radio + Help Desk threads
+        channels.sync_paddock_groups(db, user)  # shared groups that fit the new role
     banning = body.is_banned is True and not user.is_banned
     if body.is_banned is not None:
         user.is_banned = body.is_banned
@@ -293,6 +295,50 @@ def delete_user(user_id: int, me: User = Depends(get_current_user), db: Session 
 
 
 # ---------- Broadcast ----------
+
+# ---------- Shared groups for people from JAGP Paddock ----------
+
+class PaddockGroupOut(BaseModel):
+    id: int
+    name: str | None
+    members: int
+    paddock_audience: str | None
+
+
+class PaddockGroupUpdate(BaseModel):
+    # all / organizers / participants / COCKPIT / AUTONOMA, or null to stop adding people
+    paddock_audience: str | None = Field(default=None, pattern=f"^({'|'.join(PADDOCK_AUDIENCES)})$")
+
+
+def _group_outs(db: Session, chats: list[Chat]) -> list[PaddockGroupOut]:
+    counts = dict(db.execute(
+        select(ChatMember.chat_id, func.count()).where(ChatMember.chat_id.in_([c.id for c in chats]))
+        .group_by(ChatMember.chat_id)
+    ).all())
+    return [PaddockGroupOut(id=c.id, name=c.name, members=counts.get(c.id, 0), paddock_audience=c.paddock_audience)
+            for c in chats]
+
+
+@router.get("/groups", response_model=list[PaddockGroupOut])
+def list_groups(db: Session = Depends(get_db)):
+    """The groups admins made, with who from Paddock joins each one automatically."""
+    return _group_outs(db, db.scalars(select(Chat).where(Chat.kind == "group").order_by(Chat.name, Chat.id)).all())
+
+
+@router.put("/groups/{chat_id}/paddock", response_model=PaddockGroupOut)
+def share_group_with_paddock(chat_id: int, body: PaddockGroupUpdate, db: Session = Depends(get_db)):
+    """Share a group with people from JAGP Paddock: everyone it fits joins now, and each later Paddock sign-in adds
+    newcomers. Setting it to null stops adding people; nobody is removed."""
+    chat = db.get(Chat, chat_id)
+    if chat is None or chat.kind != "group":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Group not found")
+    chat.paddock_audience = body.paddock_audience
+    added = channels.fill_paddock_group(db, chat)
+    db.commit()
+    if added:
+        publish(added, {"type": "resync"})  # their apps fetch the chat list again and show the group
+    return _group_outs(db, [chat])[0]
+
 
 class BroadcastIn(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
