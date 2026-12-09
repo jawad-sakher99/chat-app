@@ -18,7 +18,7 @@ from app import channels, otp, ratelimit
 from app.database import get_db
 from app.deps import get_current_user
 from app.mailer import EmailError, send_email
-from app.models import ORGANIZER_CODE_KEY, AppSetting, Team, User
+from app.models import FRIEND_CODE_KEY, ORGANIZER_CODE_KEY, AppSetting, Team, User
 from app.schemas import (
     LoginRequest,
     PaddockTicket,
@@ -62,6 +62,9 @@ def _resolve_invite(db: Session, code: str) -> tuple[str, int | None]:
         org = db.get(AppSetting, ORGANIZER_CODE_KEY)
         if org and org.value == code:
             return "organizer", None
+        friend = db.get(AppSetting, FRIEND_CODE_KEY)
+        if friend and friend.value == code:
+            return "participant", None
     raise HTTPException(status.HTTP_400_BAD_REQUEST, "This invite code is not valid.")
 
 

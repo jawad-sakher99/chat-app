@@ -16,6 +16,7 @@ from app import channels, storage
 from app.database import get_db
 from app.deps import get_current_user, require_role
 from app.models import (
+    FRIEND_CODE_KEY,
     ORGANIZER_CODE_KEY,
     PADDOCK_AUDIENCES,
     ROLES,
@@ -36,6 +37,16 @@ from app.security import new_invite_code
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_role("admin"))])
 
 EVENT_TZ = ZoneInfo("Asia/Amman")  # "today" and "per day" in JAGP's local time
+
+
+def _unique_code(db: Session) -> str:
+    """A new invite code that no team, organizer or friend code uses (else signup would pick the wrong role)."""
+    while True:
+        code = new_invite_code()
+        if not db.scalar(select(Team.id).where(Team.invite_code == code)) and not db.scalar(
+            select(AppSetting.key).where(AppSetting.key.in_([ORGANIZER_CODE_KEY, FRIEND_CODE_KEY]), AppSetting.value == code)
+        ):
+            return code
 
 
 def _clean_name(v: str | None) -> str | None:
@@ -111,7 +122,7 @@ def list_teams(db: Session = Depends(get_db)):
 
 @router.post("/teams", response_model=TeamOut, status_code=status.HTTP_201_CREATED)
 def create_team(body: TeamCreate, db: Session = Depends(get_db)):
-    team = Team(name=body.name, number=body.number, tier=body.tier, invite_code=new_invite_code())
+    team = Team(name=body.name, number=body.number, tier=body.tier, invite_code=_unique_code(db))
     db.add(team)
     try:
         db.flush()  # get team.id (and hit the unique name/number check) before the chat
@@ -154,7 +165,7 @@ def update_team(
 def regenerate_team_code(team_id: int, db: Session = Depends(get_db)):
     """New code; the old one stops working (people who already joined stay in)."""
     team = _get_team(db, team_id)
-    team.invite_code = new_invite_code()
+    team.invite_code = _unique_code(db)
     db.commit()
     return _team_outs(db, [team])[0]
 
@@ -176,23 +187,35 @@ def delete_team(team_id: int, db: Session = Depends(get_db)):
         publish(members, {"type": "chat.removed", "chat_id": chat_id})
 
 
-@router.get("/organizer-code")
-def organizer_code(db: Session = Depends(get_db)):
-    row = db.get(AppSetting, ORGANIZER_CODE_KEY)
-    if row is None:
-        row = AppSetting(key=ORGANIZER_CODE_KEY, value=new_invite_code())
+def _setting_code(db: Session, key: str, regenerate: bool = False) -> dict:
+    """Organizer / friend code kept in app_settings; created on first read."""
+    row = db.get(AppSetting, key)
+    if row is None or regenerate:
+        row = row or AppSetting(key=key)
+        row.value = _unique_code(db)
         db.add(row)
         db.commit()
     return {"invite_code": row.value}
 
 
+@router.get("/organizer-code")
+def organizer_code(db: Session = Depends(get_db)):
+    return _setting_code(db, ORGANIZER_CODE_KEY)
+
+
 @router.post("/organizer-code")
 def regenerate_organizer_code(db: Session = Depends(get_db)):
-    row = db.get(AppSetting, ORGANIZER_CODE_KEY) or AppSetting(key=ORGANIZER_CODE_KEY)
-    row.value = new_invite_code()
-    db.add(row)
-    db.commit()
-    return {"invite_code": row.value}
+    return _setting_code(db, ORGANIZER_CODE_KEY, regenerate=True)
+
+
+@router.get("/friend-code")
+def friend_code(db: Session = Depends(get_db)):
+    return _setting_code(db, FRIEND_CODE_KEY)
+
+
+@router.post("/friend-code")
+def regenerate_friend_code(db: Session = Depends(get_db)):
+    return _setting_code(db, FRIEND_CODE_KEY, regenerate=True)
 
 
 # ---------- Users ----------

@@ -12,6 +12,7 @@ from app.database import Base
 ROLES = ("participant", "organizer", "admin")
 TIERS = ("COCKPIT", "AUTONOMA")
 ORGANIZER_CODE_KEY = "organizer_invite_code"  # app_settings key
+FRIEND_CODE_KEY = "friend_invite_code"  # app_settings key: participant with no team
 # direct = 1-to-1, group = normal group (admins create), announcements = the one channel
 # everyone is in (organizers post), team = auto-created per team. The last two are
 # managed by the system: members can't rename, add people or leave.
