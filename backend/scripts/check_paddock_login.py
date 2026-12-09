@@ -5,7 +5,7 @@ import jwt
 from fastapi.testclient import TestClient
 from app.main import app
 from app.database import SessionLocal
-from app.models import Team, User
+from app.models import Chat, ChatMember, Team, User
 from app.config import settings
 from app.security import hash_password
 
@@ -62,6 +62,37 @@ try:
     ok.append(("existing admin refused", r.status_code == 403 and "password" in r.text, (r.status_code, r.text[:100])))
 finally:
     db.delete(admin); db.commit()
+# Shared groups for people from Paddock (admins pick who joins: all / organizers / participants / a tier)
+db.refresh(u); ok.append(("Paddock sign-in marks the account", u.from_paddock is True, u.from_paddock))
+boss = User(email=f"grp-admin-{uuid.uuid4().hex[:6]}@example.org", username=f"gadm_{uuid.uuid4().hex[:8]}",
+            password_hash=hash_password("pw-admin-123"), role="admin")
+local = User(email=f"local-{uuid.uuid4().hex[:6]}@example.org", username=f"loc_{uuid.uuid4().hex[:8]}", password_hash="x", role="organizer")
+db.add_all([boss, local]); db.commit()
+ah = {"Authorization": "Bearer " + c.post("/auth/login", json={"email": boss.email, "password": "pw-admin-123"}).json()["access_token"]}
+g_org = Chat(is_group=True, kind="group", name="Org crew"); g_cock = Chat(is_group=True, kind="group", name="COCKPIT pits")
+db.add_all([g_org, g_cock]); db.commit()
+try:
+    inside = lambda chat, user: db.get(ChatMember, (chat.id, user.id)) is not None
+    r = c.put(f"/admin/groups/{g_org.id}/paddock", json={"paddock_audience": "organizers"}, headers=ah)
+    db.expire_all()
+    ok.append(("sharing adds Paddock organizers now", r.status_code == 200 and inside(g_org, u), (r.status_code, r.text[:120])))
+    ok.append(("non-Paddock accounts not added", not inside(g_org, local), "local organizer was added"))
+    r = c.put(f"/admin/groups/{g_cock.id}/paddock", json={"paddock_audience": "COCKPIT"}, headers=ah); db.expire_all()
+    ok.append(("tier audience skips others", r.status_code == 200 and not inside(g_cock, u), r.status_code))
+    r = c.put(f"/admin/groups/{g_org.id}/paddock", json={"paddock_audience": "everyone"}, headers=ah)
+    ok.append(("bad audience refused", r.status_code == 422, r.status_code))
+    db.delete(db.get(ChatMember, (g_org.id, u.id))); db.commit()  # they left; the next Paddock sign-in brings it back
+    r = c.post("/auth/paddock", json={"ticket": ticket()}); db.expire_all()
+    ok.append(("Paddock sign-in joins shared groups", r.status_code == 200 and inside(g_org, u), r.status_code))
+    rr = c.get("/admin/groups", headers=ah)
+    ok.append(("admin lists groups", rr.status_code == 200 and any(x["id"] == g_org.id and x["paddock_audience"] == "organizers" for x in rr.json()), rr.text[:120]))
+    r = c.put(f"/admin/groups/{g_org.id}/paddock", json={"paddock_audience": None}, headers=ah); db.expire_all()
+    ok.append(("unsharing removes nobody", r.status_code == 200 and inside(g_org, u), r.status_code))
+    r = c.get("/admin/groups", headers={"Authorization": f"Bearer {r1.json()['access_token']}"})
+    ok.append(("non-admin refused", r.status_code == 403, r.status_code))
+finally:
+    for x in (g_org, g_cock, boss, local): db.delete(db.merge(x))
+    db.commit()
 settings.paddock_sso_secret = ""
 r = c.post("/auth/paddock", json={"ticket": ticket()}); ok.append(("off when no secret", r.status_code == 401, r.status_code))
 for n, good, info in ok: print("PASS" if good else "FAIL", n, "" if good else info)

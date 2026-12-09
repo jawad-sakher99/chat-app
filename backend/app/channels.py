@@ -103,3 +103,45 @@ def join_default_chats(db: Session, user: User) -> None:
         if team_chat is not None:
             _join(db, team_chat, user)
     sync_role_chats(db, user)
+
+
+def paddock_audience_fits(db: Session, user: User, audience: str | None) -> bool:
+    """Does this Paddock person belong in a group shared with `audience`?"""
+    if not audience or not user.from_paddock or user.is_banned:
+        return False
+    if audience == "all":
+        return True
+    if audience == "organizers":
+        return user.role in POSTING_ROLES
+    if audience == "participants":
+        return user.role == "participant"
+    tier = db.scalar(select(Team.tier).where(Team.id == user.team_id)) if user.team_id else None
+    return tier == audience  # COCKPIT / AUTONOMA: that tier's team members
+
+
+def sync_paddock_groups(db: Session, user: User) -> list[int]:
+    """Add a Paddock person to every shared group meant for them. Only adds (people may also have been added or have
+    left by hand; leaving is respected until an admin changes that group's audience). Caller commits."""
+    db.flush()
+    groups = db.scalars(select(Chat).where(Chat.kind == "group", Chat.paddock_audience.is_not(None))).all()
+    current = set(db.scalars(select(ChatMember.chat_id).where(ChatMember.user_id == user.id)))
+    added = []
+    for chat in groups:
+        if chat.id not in current and paddock_audience_fits(db, user, chat.paddock_audience):
+            _join(db, chat, user)
+            added.append(chat.id)
+    return added
+
+
+def fill_paddock_group(db: Session, chat: Chat) -> list[int]:
+    """After an admin shares a group with Paddock people: add everyone it fits now; returns their ids. Caller commits."""
+    if not chat.paddock_audience:
+        return []
+    current = set(db.scalars(select(ChatMember.user_id).where(ChatMember.chat_id == chat.id)))
+    users = db.scalars(select(User).where(User.from_paddock.is_(True), User.is_banned.is_(False))).all()
+    added = []
+    for u in users:
+        if u.id not in current and paddock_audience_fits(db, u, chat.paddock_audience):
+            _join(db, chat, u)
+            added.append(u.id)
+    return added

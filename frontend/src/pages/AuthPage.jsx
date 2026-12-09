@@ -4,6 +4,9 @@ import { api } from '../api'
 import { useAuth } from '../auth'
 import Logo from '../components/Logo'
 
+// JAGP Paddock (paddock.jagp.live): signs the person in there, then sends them back with a ticket (#paddock=…)
+const PADDOCK_URL = (import.meta.env.VITE_PADDOCK_URL || 'https://paddock.jagp.live').replace(/\/+$/, '')
+
 // Login, sign-up and password reset. mode = "login" | "signup" | "forgot".
 // Sign-up: invite code + email -> 6-digit code from the email -> username + password.
 // Forgot:  email -> code from the email + new password.
@@ -206,6 +209,18 @@ export default function AuthPage({ mode }) {
         <button className="primary-btn" type="submit" disabled={busy}>
           {busy ? 'Please wait…' : submitLabel}
         </button>
+
+        {mode === 'login' && (
+          <>
+            <div className="auth-or">or</div>
+            <a className="paddock-btn" href={`${PADDOCK_URL}/#to=diwan`}>
+              Sign in with JAGP Paddock
+            </a>
+            <small className="muted paddock-hint">
+              Use your Paddock username and password. You come back here signed in.
+            </small>
+          </>
+        )}
 
         <p className="auth-switch">
           {mode === 'login' ? (

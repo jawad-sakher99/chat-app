@@ -235,8 +235,10 @@ def paddock_login(body: PaddockTicket, request: Request, db: Session = Depends(g
     if claims["role"] == "organizer" and user.role == "participant":
         user.role = "organizer"
         channels.sync_role_chats(db, user)  # into the organizers' Radio + Help Desk threads
-        db.commit()
-        db.refresh(user)
+    user.from_paddock = True
+    channels.sync_paddock_groups(db, user)  # the groups admins share with people from Paddock
+    db.commit()
+    db.refresh(user)
     return _logged_in(user)
 
 
