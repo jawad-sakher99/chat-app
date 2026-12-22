@@ -1,4 +1,8 @@
+<p align="center"><img src="frontend/public/logo.svg" alt="Diwan logo" width="140"></p>
+
 # JAGP Diwan
+
+**Live:** [chat.jagp.live](https://chat.jagp.live) (sign-up needs an invite code)
 
 The official chat app for **JAGP 2027 – Jordan Autonomous Grand Prix** ([jagp.live](https://jagp.live)),
 a 1:10-scale race for human-driven and autonomous cars, organised by the IEEE RAS JUST Student Chapter.
